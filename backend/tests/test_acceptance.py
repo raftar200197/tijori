@@ -135,3 +135,15 @@ def test_grocery_answer_never_cuts_an_item():
 def test_plural_grammar():
     u, _, band, shown = run("Show me the whiteboard notes on the metric")
     assert template_answer(band, u.language, [shown[0].item], None, None, TZ) == "Here are your whiteboard notes."
+
+
+def test_weekend_choice_ignores_undated_tickets():
+    views = seed_views()
+    views.append({"id": "itm_undated", "doc_type": "movie_ticket", "title": "Movie booking details on BookMyShow",
+                  "summary": "", "tags": ["movie"], "event_date": None, "context": None, "source": "whatsapp",
+                  "fields": [{"key": "booking_id", "label": "Booking", "value": "TEAGFTB", "sensitive": False}],
+                  "checklist": None, "bullets": None, "superseded_by": None})
+    u = understand_rules("Is weekend ki movie ka ticket dikhao", NOW)
+    band, shown = pick_band(score_items(views, u, {}, TZ))
+    assert band == "medium" and [s.item["id"] for s in shown] != [] and "itm_undated" not in [s.item["id"] for s in shown]
+    assert len(shown) == 2

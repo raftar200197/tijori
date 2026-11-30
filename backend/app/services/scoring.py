@@ -82,7 +82,7 @@ def _local_date(dt, tz) -> date | None:
 def date_component(item: dict, u: Understanding, tz) -> float:
     d = _local_date(item.get("event_date"), tz)
     if d is None:
-        return 0.2
+        return 0.0  # the query names a date; an undated item can't be shown to match it
     if u.date_from <= d <= u.date_to:
         return 1.0
     gap = min(abs((d - u.date_from).days), abs((d - u.date_to).days))
@@ -160,5 +160,5 @@ def pick_band(scored: list[Scored]) -> tuple[str, list[Scored]]:
     second = scored[1].score if len(scored) > 1 else 0
     if top.score >= HIGH and top.score - second >= GAP:
         return "high", [top]
-    floor = max(MEDIUM, top.score - 30)
+    floor = max(MEDIUM, top.score - 15)  # only genuine alternatives, not every partial match
     return "medium", [s for s in scored[:3] if s.score >= floor] or [top]
