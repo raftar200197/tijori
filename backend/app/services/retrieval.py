@@ -132,11 +132,7 @@ def _band(scored: list[Scored], u: Understanding) -> tuple[str, list[Scored]]:
 
 def _key_asked(key: str | None, q_toks: set[str], fact: str | None) -> bool:
     """A field key the user asked for: a query word ("PAN"), or the parsed fact name ("pan_number" ~ `pan`)."""
-    if not key:
-        return False
-    if key in q_toks:
-        return True
-    return bool(fact) and (key == fact or fact.startswith(key + "_") or key.startswith(fact + "_"))
+    return bool(key) and (key in q_toks or answers.fact_key_matches(key, fact))
 
 
 def fact_holders(items: list[dict], u: Understanding, tz) -> tuple[str, list[Scored]] | None:
@@ -145,7 +141,7 @@ def fact_holders(items: list[dict], u: Understanding, tz) -> tuple[str, list[Sco
     if not u.doc_types or any(it.get("doc_type") in u.doc_types for it in items):
         return None
     q_toks = set(tokenize(u.text))
-    fact = (u.fact_wanted or "").strip().lower().replace(" ", "_") or None
+    fact = u.fact_wanted
     holders = [it for it in items if any(_key_asked(f.get("key"), q_toks, fact) for f in it.get("fields") or [])]
     if not holders:
         return None

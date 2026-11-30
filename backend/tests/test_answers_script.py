@@ -34,3 +34,12 @@ def test_llm_only_when_needed():
     assert not needs_llm_answer(Understanding(text="", ask="fact", fact_wanted="valid_till"), "high", top)
     assert not needs_llm_answer(Understanding(text="", ask="show"), "medium", top)
     assert needs_llm_answer(Understanding(text="", ask="fact"), "high", top)
+
+
+def test_fact_key_spelling_variants_need_no_llm_call():
+    from app.services.answers import fact_key_matches
+    assert fact_key_matches("pan", "pan_number") and fact_key_matches("challan_no", "challan number")
+    assert not fact_key_matches("policy_expiry", "policy_number") and not fact_key_matches("pan", None)
+    top = {"fields": [{"key": "challan_no", "value": "02145"}]}
+    assert not needs_llm_answer(Understanding(text="", ask="fact", fact_wanted="challan_number"), "high", top)
+    assert "02145" in template_answer("high", "en-IN", [top], None, None, TZ, fact_wanted="challan_number")

@@ -4,6 +4,7 @@ Gemini may rephrase these (see ai/gemini.compose_answer); templates are the
 fallback and the safety net. Sensitive values never appear in speakable text.
 """
 
+import re
 from datetime import datetime
 
 from app.services.doctypes import label
@@ -312,10 +313,13 @@ def template_answer(band: str, language: str, results: list[dict], reason: str |
     if band == "high":
         it = results[0]
         if fact_wanted:
-            f = next((f for f in it.get("fields") or [] if f.get("key") == fact_wanted and f.get("value")), None)
+            f = next((f for f in it.get("fields") or [] if fact_key_matches(f.get("key"), fact_wanted)
+                      and f.get("value")), None)
             if f:
                 if f.get("sensitive") or it.get("doc_type") in SENSITIVE_TYPES:
-                    return limit_words(tmpl("high_sensitive", lk, script).format(x=label(it.get("doc_type"))))
+                    # "Your PAN is on screen" when the value sits inside another document (a tax challan)
+                    x = f.get("label") if f.get("sensitive") and f.get("label") else label(it.get("doc_type"))
+                    return limit_words(tmpl("high_sensitive", lk, script).format(x=x))
                 return limit_words(f"{f.get('label') or fact_wanted}: {f['value']}.")
         fact = fact_answer(query, it)
         if fact:
@@ -354,11 +358,21 @@ def safe_speakable(answer: str, results: list[dict]) -> str:
     return answer
 
 
+def _fact_norm(key: str | None) -> str:
+    k = re.sub(r"[\s-]+", "_", (key or "").strip().lower())
+    return re.sub(r"_(number|no|num)$", "", k)
+
+
+def fact_key_matches(key: str | None, fact: str | None) -> bool:
+    """A field key is the asked fact up to spelling: pan_number ~ pan, challan_number ~ challan_no.
+    (Only a trailing number/no/num differs; policy_number is not policy_expiry.)"""
+    return bool(key) and bool(fact) and _fact_norm(key) == _fact_norm(fact)
+
+
 def needs_llm_answer(u, band: str, top: dict | None) -> bool:
     """The extra LLM answer call is only for status questions and facts no field of the top item holds."""
     if u.ask == "status":
         return True
     if u.ask == "fact":
-        keys = {f.get("key") for f in (top or {}).get("fields") or []}
-        return not u.fact_wanted or u.fact_wanted not in keys
+        return not any(fact_key_matches(f.get("key"), u.fact_wanted) for f in (top or {}).get("fields") or [])
     return False
