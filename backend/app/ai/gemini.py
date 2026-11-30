@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from collections import Counter
 from datetime import datetime
 from functools import lru_cache
 
@@ -10,6 +11,11 @@ from app.config import get_settings
 from app.services.doctypes import DOC_TYPES
 
 log = logging.getLogger(__name__)
+
+
+# Gemini calls made by this process, by purpose ("extract" | "parse" | "answer" | "understand").
+# Counted once per _generate_json call (not per retry); read by the evals, never by query logic.
+CALLS: Counter = Counter()
 
 
 class GeminiUnavailable(Exception):
@@ -39,7 +45,7 @@ def _parse_json(text: str) -> dict:
 TRANSIENT = ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "high demand")
 
 
-async def _generate_json(parts: list, temperature: float = 0.1, fast: bool = False, timeout: float = 60) -> dict:
+async def _generate_json(parts: list, *, purpose: str, temperature: float = 0.1, fast: bool = False, timeout: float = 60) -> dict:
     """fast=True: minimal thinking for interactive calls (query path); extraction keeps full reasoning.
     On overload / quota errors (503, 429) it retries once on the fallback model, within the same time budget."""
     import asyncio
@@ -47,6 +53,7 @@ async def _generate_json(parts: list, temperature: float = 0.1, fast: bool = Fal
 
     from google.genai import types
 
+    CALLS[purpose] += 1
     client = _client()
     if client is None:
         raise GeminiUnavailable("GEMINI_API_KEY is not set")
@@ -181,7 +188,7 @@ async def extract_item(*, data: bytes | None, mime_type: str | None, text: str |
         parts.append(types.Part.from_bytes(data=data, mime_type=mime_type))
     if text:
         parts.append(f"ITEM TEXT:\n{text[:20000]}")
-    return await _generate_json(parts)
+    return await _generate_json(parts, purpose="extract")
 
 
 UNDERSTAND_PROMPT = """You turn a spoken query to a personal document vault into search filters. The query may be in
@@ -212,7 +219,7 @@ async def understand_query(text: str, now: datetime, language_hint: str | None) 
         now=now.isoformat(timespec="minutes"), tz=get_settings().timezone, weekday=now.strftime("%A"),
         hint=language_hint or "none", q=text.replace('"', "'"), doc_types=list(DOC_TYPES),
     )
-    return await _generate_json([prompt], fast=True, timeout=get_settings().gemini_query_timeout)
+    return await _generate_json([prompt], purpose="understand", fast=True, timeout=get_settings().gemini_query_timeout)
 
 
 LANG_NAMES = {"en-IN": "English", "hi-IN": "Hindi", "mr-IN": "Marathi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
@@ -261,4 +268,4 @@ async def compose_answer(*, query: str, language: str, band: str, reason: str | 
         script=script, lang_name=LANG_NAMES.get(language, "English"), band=band, reason=reason or "-", draft=draft,
         items=json.dumps([_public_view(i) for i in items], ensure_ascii=False, default=str)[:4000],
     )
-    return await _generate_json([prompt], temperature=0.4, fast=True, timeout=get_settings().gemini_query_timeout)
+    return await _generate_json([prompt], purpose="answer", temperature=0.4, fast=True, timeout=get_settings().gemini_query_timeout)

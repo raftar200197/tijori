@@ -1,0 +1,155 @@
+[
+ {
+  "id": "Q01",
+  "bucket": "Happy flow",
+  "query": "Show the plumber's bill we repaired a couple of wks back",
+  "expected_items": "TJ-001",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q03",
+  "bucket": "Happy flow",
+  "query": "Can you give the ITR advance tax reciept. Need challan no.",
+  "expected_items": "TJ-002",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q05",
+  "bucket": "Happy flow",
+  "query": "Can you share list of all Linkedin job pasts that I am supposed to apply",
+  "expected_items": "TJ-003",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q06",
+  "bucket": "Happy flow",
+  "query": "How much did my bike insurance cost? Till when is it applicable",
+  "expected_items": "TJ-004",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q07",
+  "bucket": "Happy flow",
+  "query": "Need to share policy number for my bike",
+  "expected_items": "TJ-004",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q08",
+  "bucket": "Happy flow",
+  "query": "I had to go to Sirpur Kaghaznagar. can you tell me which available train combination can I go through?",
+  "expected_items": "TJ-005",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q09",
+  "bucket": "Happy flow",
+  "query": "Can you share the sample portfolio website i shared ",
+  "expected_items": "TJ-006",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q10",
+  "bucket": "Happy flow",
+  "query": "Can you bring up my notes from Mom's test",
+  "expected_items": "TJ-007",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q12",
+  "bucket": "Happy flow",
+  "query": "ENE movie what time is show, which theatre?",
+  "expected_items": "TJ-010",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q13",
+  "bucket": "Happy flow",
+  "query": "Show last wk's movie tkts",
+  "expected_items": "TJ-010",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q15",
+  "bucket": "Happy flow",
+  "query": "What's The Whole Truth coupon code?",
+  "expected_items": "TJ-012",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q35",
+  "bucket": "Happy flow",
+  "query": "What's my PAN number?",
+  "expected_items": "TJ-002",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q36",
+  "bucket": "Stress test",
+  "query": "Show my bike's RC number",
+  "expected_items": "None (TJ-004 is not an RC)",
+  "tier": "Low",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q37",
+  "bucket": "Stress test",
+  "query": "When did I get my geyser repaired. There should be a bill",
+  "expected_items": "None (TJ-001 must not be returned as a geyser warranty)",
+  "tier": "Low",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q38",
+  "bucket": "Stress test",
+  "query": "Show me the UC bill of last wk",
+  "expected_items": "TJ-001",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q40",
+  "bucket": "Stress test",
+  "query": "That website of the AI  portfolio guy",
+  "expected_items": "TJ-006",
+  "tier": "High",
+  "answer": "",
+  "tests": ""
+ },
+ {
+  "id": "Q42",
+  "bucket": "Stress test",
+  "query": "Show the QR code for my ticket",
+  "expected_items": "TJ-009, TJ-010",
+  "tier": "Medium",
+  "answer": "",
+  "tests": ""
+ }
+]

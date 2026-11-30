@@ -1,0 +1,67 @@
+[
+ {
+  "id": "D1",
+  "query": "Is weekend ki movie ka ticket dikhao",
+  "tier": "medium",
+  "expected_types": [
+   "movie_ticket"
+  ],
+  "expected_count": 2
+ },
+ {
+  "id": "D2",
+  "query": "Saturday ki movie ticket",
+  "tier": "high",
+  "expected_types": [
+   "movie_ticket"
+  ],
+  "expected_title_contains": "PVR"
+ },
+ {
+  "id": "D3",
+  "query": "Mera PAN number kya hai",
+  "tier": "high",
+  "expected_types": [
+   "pan_card"
+  ]
+ },
+ {
+  "id": "D4",
+  "query": "Mom ne grocery mein kya bola tha",
+  "tier": "high",
+  "expected_types": [
+   "grocery_list"
+  ]
+ },
+ {
+  "id": "D5",
+  "query": "Show me the whiteboard notes on the metric",
+  "tier": "high",
+  "expected_types": [
+   "whiteboard"
+  ]
+ },
+ {
+  "id": "D6",
+  "query": "Kal ki flight ka boarding pass",
+  "tier": "high",
+  "expected_types": [
+   "boarding_pass"
+  ]
+ },
+ {
+  "id": "D7",
+  "query": "WiFi password kya hai",
+  "tier": "high",
+  "expected_types": [
+   "wifi"
+  ]
+ },
+ {
+  "id": "D8",
+  "query": "Train ticket dikhao",
+  "tier": "low",
+  "expected_types": [],
+  "expected_reason": "no_items_of_type"
+ }
+]

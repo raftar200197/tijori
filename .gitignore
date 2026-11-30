@@ -13,3 +13,4 @@ data/
 .pytest_cache/
 *.tsbuildinfo
 .idea/
+!backend/evals/data/

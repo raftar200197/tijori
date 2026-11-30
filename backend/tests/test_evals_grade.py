@@ -1,0 +1,14 @@
+from evals.grade import grade
+
+
+def test_grade_counts_and_gates():
+    rows = [
+        {"id": "te-IN:Q01", "language": "te-IN", "query": "రెండు వారాల క్రితం bill", "expected_items": "TJ-001", "tier": "High",
+         "band": "high", "results": [{"id": "eval_TJ-001"}], "detected": "te-IN", "answer_text": "ఇదిగో మీ bill.", "secs": 1.0, "llm_calls": 1},
+        {"id": "te-IN:Q36", "language": "te-IN", "query": "RC", "expected_items": "None (TJ-004 is not an RC)", "tier": "Low",
+         "band": "high", "results": [{"id": "eval_TJ-004"}], "detected": "te-IN", "answer_text": "ఇదిగో", "secs": 3.0, "llm_calls": 2},
+    ]
+    g = grade(rows)
+    assert g["passed"] == 1 and g["total"] == 2
+    assert g["by_language"]["te-IN"]["retrieval"] == 1
+    assert g["median_secs"] == 2.0 and g["llm_calls_per_query"] == 1.5
