@@ -116,3 +116,28 @@ def test_approximate_window_boundary():
     ok, miss = inv("ok", "invoice", event=date(2026, 11, 30)), inv("miss", "invoice", event=date(2026, 12, 1))
     by = {s.item["id"]: s.score for s in score_items([ok, miss], u, {"ok": 0.85, "miss": 0.85}, TZ)}
     assert by["ok"] >= 80 and by["miss"] <= 45
+
+
+def test_short_name_is_a_whole_word_not_a_substring():
+    u = Understanding(text="ENE movie", parsed=True, doc_types=["movie_ticket"], names=["ENE"], ask="show")
+    s = score_items([inv("ene", "movie_ticket", text="ENE Repeat PVR"),
+                     inv("ram", "movie_ticket", text="Ramayana generated ticket")], u, {"ene": 0.8, "ram": 0.7}, TZ)
+    by = {x.item["id"]: x for x in s}
+    assert by["ene"].name_hit and not by["ram"].name_hit
+
+
+def test_name_word_does_not_match_a_shorter_unrelated_word():
+    u = Understanding(text="linkedin jobs", parsed=True, doc_types=["job_posting"], names=["LinkedIn"], ask="show")
+    s = score_items([inv("m", "movie_ticket", text="ticket link here"), inv("p", "invoice", text="plumbers bill")],
+                    u, {}, TZ)
+    assert not any(x.name_hit for x in s)
+    u2 = Understanding(text="plumber bill", parsed=True, doc_types=["invoice"], names=["plumber"], ask="show")
+    assert score_items([inv("p", "invoice", text="plumbers bill")], u2, {}, TZ)[0].name_hit
+
+
+def test_meaning_cannot_vouch_when_another_item_has_the_name():
+    u = Understanding(text="ENE movie time", parsed=True, doc_types=["movie_ticket"], names=["ENE"], ask="fact")
+    s = score_items([inv("ene", "movie_ticket", text="ENE Repeat PVR"), inv("ram", "movie_ticket", text="Ramayana")],
+                    u, {"ene": 0.8, "ram": 0.75}, TZ)
+    assert pick_band(s) == ("high", [s[0]]) and s[0].item["id"] == "ene"
+

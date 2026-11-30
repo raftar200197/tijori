@@ -222,16 +222,30 @@ def id_tokens(text: str, u: Understanding | None = None) -> list[str]:
     return out
 
 
+_WORD = r"[\wऀ-෿]"  # same letters as tokenize(), so a phrase can't start or end inside a word
+
+
+def _name_word(w: str, hay: set[str]) -> bool:
+    """One name word in the item: exact, or an inflection of it ("plumb" ~ "plumbing", "plumbers" ~ "plumber").
+    A shorter item word only counts when it differs by a plural/possessive ending: "link" is not "LinkedIn"."""
+    if w in hay:
+        return True
+    if len(w) < 4:
+        return False
+    return any(t.startswith(w) or (len(t) >= 4 and w.startswith(t) and len(w) - len(t) <= 2) for t in hay)
+
+
 def _name_hit(name: str, hay: set[str], hay_text: str) -> bool:
-    """A name is found when its phrase is in the item text, or all its content words are (not 'the', 1-letter)."""
+    """A name is found when its phrase is in the item text as whole words, or all its content words are
+    (not 'the', 1-letter). Whole words only: "ENE" is not inside "generated", "UC" not inside "product"."""
     n = name.strip().lower()
     if not n:
         return False
-    if n in hay_text:
+    if re.search(f"(?<!{_WORD}){re.escape(n)}(?!{_WORD})", hay_text):
         return True
     toks = tokenize(n)
     words = [t for t in toks if len(t) > 1 and t not in STOPWORDS] or toks
-    return bool(words) and all(_tok_match(w, hay) for w in words)
+    return bool(words) and all(_name_word(w, hay) for w in words)
 
 
 def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
@@ -250,11 +264,19 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
     w_sem = W_SEM if best_sem > 0 or not (has_type or has_date or names) else 0.0
     best_sem = best_sem or 1.0
 
+    hays: dict[str, set[str]] = {}
+    hits_by: dict[str, list[str]] = {}
+    for it, _ in kept:
+        hay_text = item_haystack(it)
+        hays[it["id"]] = hay = set(tokenize(hay_text))
+        hits_by[it["id"]] = [n for n in names if _name_hit(n, hay, hay_text.lower())]
+    # When some item literally carries a name the user said, a look-alike can't borrow it from a date or from
+    # meaning; those excuses are for names no item spells the same way (native-script brand vs English item).
+    name_seen = any(hits_by.values())
+
     out: list[Scored] = []
     for it, tf in kept:
-        hay_text = item_haystack(it)
-        hay = set(tokenize(hay_text))
-        hits = [n for n in names if _name_hit(n, hay, hay_text.lower())]
+        hits, hay = hits_by[it["id"]], hays[it["id"]]
         if hits and has_type:
             tf = max(tf, 0.85)  # the named item is what they want, whatever type was guessed
         dc = date_component(it, u, tz) if has_date else None
@@ -273,9 +295,10 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
         score += min(NAME_MAX, W_NAME * len(hits))
         if ids:  # before the caps below, so a capped item stays capped
             score += min(KEYWORD_BONUS, KEYWORD_BONUS * sum(1 for t in ids if t in hay))
-        if names and not hits and dc != 1.0 and vector_abs(vec_scores.get(it["id"])) < 0.5:
-            # Names something this item never mentions, no date vouches for it and the meaning search
-            # doesn't either (a native-script brand vs an English item would): a different thing entirely.
+        vouched = not name_seen and (dc == 1.0 or vector_abs(vec_scores.get(it["id"])) >= 0.5)
+        if names and not hits and not vouched:
+            # Names something this item never mentions, and neither a date nor the meaning search vouches for it
+            # (a native-script brand vs an English item would), or another item has the name: a different thing.
             score = min(score - NAME_MISS_PENALTY, MISS_CAP)
         if dc == 0.0 and not hits:
             score = min(score, MISS_CAP)  # the query names a date this item clearly doesn't have
