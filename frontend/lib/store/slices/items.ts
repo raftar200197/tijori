@@ -38,15 +38,19 @@ export const refreshItem = createAsyncThunk("items/refresh", async (id: string, 
   }
 });
 
-export type SaveInput =
+export type SaveInput = (
   | { type: "file"; file: File; context: string }
   | { type: "text"; text: string; context: string }
-  | { type: "link"; url: string; context: string };
+  | { type: "link"; url: string; context: string }
+) & {
+  /** Where the item came from; defaults to "app". */
+  source?: string;
+};
 
 /** Flow 1: (presigned URL -> upload to storage ->) POST /items. */
 export const saveItem = createAsyncThunk("items/save", async (input: SaveInput, { dispatch, rejectWithValue }) => {
   try {
-    const common = { source: "app", context_text: input.context.trim() || null };
+    const common = { source: input.source ?? "app", context_text: input.context.trim() || null };
     let result: { item: Item };
 
     if (input.type === "file") {

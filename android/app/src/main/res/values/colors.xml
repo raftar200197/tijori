@@ -1,0 +1,5 @@
+<resources>
+    <!-- Matches the web app's neutral background and primary crimson. -->
+    <color name="neutral">#F4F1EA</color>
+    <color name="primary">#96101C</color>
+</resources>

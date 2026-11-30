@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useItemPolling } from "@/hooks/useItemPolling";
+import { useNativeShare } from "@/hooks/useNativeShare";
 import { useAppDispatch, useAppSelector } from "@/lib/store";
 import { fetchSettings } from "@/lib/store/slices/settings";
 import { VaultView } from "../vault/VaultView";
@@ -18,6 +19,7 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useItemPolling();
+  useNativeShare();
 
   useEffect(() => {
     dispatch(fetchSettings());
