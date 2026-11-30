@@ -1,8 +1,8 @@
 # Tijori: `docker compose up` on a fresh clone.
 #   Frontend → http://localhost:3000    Backend → http://localhost:8000 (docs at /docs)
 # Works with no keys (local MongoDB, local file storage, demo data, keyword search).
-# For AI features, copy backend/.env.example to backend/.env and add GEMINI_API_KEY
-# (reading uploads) and SARVAM_API_KEY (voice). See README.md.
+# For the full experience, copy backend/.env.example to backend/.env and add GEMINI_API_KEY
+# (reading photos/PDFs, answers) and SARVAM_API_KEY (voice). See "Run it locally" in README.md.
 
 services:
   mongo:
@@ -31,6 +31,7 @@ services:
       CORS_ORIGINS: http://localhost:3000
       LOCAL_STORAGE_DIR: /data/files
       SEED_ON_STARTUP: "true"
+      ANSWER_WITH_LLM: "true"          # natural answers when GEMINI_API_KEY is set; templates otherwise
       WORKER_MODE: loop
     ports:
       - "8000:8000"
@@ -45,6 +46,7 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8000   # what the browser calls
+        NEXT_PUBLIC_USE_MOCKS: "false"               # use the real backend, not in-memory mocks
     restart: unless-stopped
     environment:
       INTERNAL_API_URL: http://backend:8000          # what server-side rendering calls

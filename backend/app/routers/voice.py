@@ -46,8 +46,9 @@ async def transcribe(audio: UploadFile = File(...), language_hint: str | None = 
     try:
         filename, mime = audio_kind(audio.content_type, data)
         out = await sarvam.transcribe(data, filename, mime, language_hint)
-    except sarvam.SarvamUnavailable as e:
-        raise HTTPException(503, {"error": "voice_unavailable", "message": str(e)})
+    except sarvam.SarvamUnavailable:
+        raise HTTPException(503, {"error": "voice_unavailable",
+                                  "message": "Voice isn't available right now. Please type your question."})
     except sarvam.SarvamError as e:
         raise HTTPException(502, {"error": "stt_failed", "message": str(e)})
     if not out["transcript"]:
@@ -61,8 +62,9 @@ async def speak(body: SpeakRequest):
         raise HTTPException(400, {"error": "sensitive_text", "message": "Sensitive values are never spoken."})
     try:
         audio = await sarvam.speak(body.text, body.language)
-    except sarvam.SarvamUnavailable as e:
-        raise HTTPException(503, {"error": "voice_unavailable", "message": str(e)})
+    except sarvam.SarvamUnavailable:
+        raise HTTPException(503, {"error": "voice_unavailable",
+                                  "message": "Voice isn't available right now. Please type your question."})
     except sarvam.SarvamError as e:
         raise HTTPException(502, {"error": "tts_failed", "message": str(e)})
     return Response(content=audio, media_type="audio/mpeg")

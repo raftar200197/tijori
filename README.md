@@ -2,35 +2,67 @@
 
 Voice-first personal memory vault. *Dump anything. Find everything by asking.*
 
-## Quick start (Docker)
+## Run it locally (for judges)
+
+**You need:** Docker Desktop (or Docker Engine + Compose v2) with about 4 GB of memory, and ports 3000 and 8000 free.
 
 ```bash
 git clone https://github.com/raftar200197/tijori.git
 cd tijori
+docker compose up --build        # first build takes 2–4 minutes
+```
+
+Open **http://localhost:3000**. The API runs at http://localhost:8000 (interactive docs at http://localhost:8000/docs).
+
+Compose starts three containers: **MongoDB**, the **backend** (FastAPI) and the **frontend** (Next.js). On first start
+the backend loads a demo vault of 18 items (movie tickets, PAN card, Mom's grocery list, a whiteboard photo, a flight
+ticket + boarding pass, WiFi details, and 10 unrelated items), so search works immediately.
+
+### Add two free keys for the full experience (recommended)
+
+Without keys the app runs, searches the demo vault and saves text notes. **Reading uploaded photos/PDFs and voice need
+keys:**
+
+```bash
+cp backend/.env.example backend/.env
+# edit backend/.env and set:
+#   GEMINI_API_KEY=...   free at https://aistudio.google.com/apikey  (reads documents, understands queries, writes answers)
+#   SARVAM_API_KEY=...   free credits at https://dashboard.sarvam.ai (speech-to-text, text-to-speech, language detection)
 docker compose up --build
 ```
 
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000 (interactive docs at http://localhost:8000/docs)
+| | No keys | With keys |
+|---|---|---|
+| Search the demo vault, typed | ✅ (keyword rules, template answers) | ✅ + Gemini re-ranking and natural answers |
+| Save text notes | ✅ | ✅ |
+| Save photos / PDFs (tickets, bills, handwriting) | ❌ "cannot be read" | ✅ fields, summary, tags extracted |
+| Voice in and out | ❌ "please type" | ✅ 10 Indian languages + English |
+| Queries in Tamil, Telugu, Bengali … script | basic | ✅ |
 
-No keys needed: Compose runs MongoDB locally, stores files in a Docker volume and loads the demo
-vault (movie tickets, PAN card, grocery list, whiteboard, flight ticket + boarding pass, WiFi, and 10
-unrelated items). Try it:
+Everything else is already set for local use: Compose ignores any database/storage settings in `backend/.env` and
+uses its own MongoDB and a local file volume. (The hosted version additionally uses MongoDB Atlas vector search.)
+
+### Things to try
+
+- *Is weekend ki movie ka ticket dikhao* → asks "Saturday PVR or Sunday INOX?"
+- *Kal ki flight ka boarding pass* → the boarding pass, not the original ticket
+- *Mera PAN number kya hai* → shown on screen, never spoken
+- *Mom ne grocery mein kya bola tha* → reads the list
+- *Train ticket dikhao* → explains none are saved
+- Upload a bill, ticket or screenshot, then ask about it in your language
+
+### Useful commands
 
 ```bash
-curl -X POST localhost:8000/api/query -H 'content-type: application/json' \
-     -d '{"text":"Kal ki flight ka boarding pass"}'
+docker compose logs -f backend   # watch processing and queries
+docker compose down              # stop (keeps your data)
+docker compose down -v           # stop and reset to the demo vault
 ```
 
-**Optional AI keys.** `cp backend/.env.example backend/.env` and fill in:
+**Troubleshooting:** "port is already allocated" means something else uses 3000/8000; stop it or change the left
+side of `ports:` in `docker-compose.yml`. After editing `backend/.env`, run `docker compose up --build` again.
 
-| Key | Enables | Get it |
-|---|---|---|
-| `GEMINI_API_KEY` | Reading uploaded images/PDFs; understanding unusual queries | https://aistudio.google.com/apikey (free) |
-| `SARVAM_API_KEY` | Speech-to-text and text-to-speech | https://dashboard.sarvam.ai (free credits) |
-
-Then `docker compose up --build` again. Locally, search uses keyword matching; the hosted version
-adds semantic search with MongoDB Atlas vector search. Reset data: `docker compose down -v`.
+Hosted version: https://tijori-frontend.vercel.app (API https://tijori-backend.vercel.app).
 
 API reference for frontend work: `docs/Tijori.postman_collection.json` (import into Postman) and
 `backend/README.md`.
