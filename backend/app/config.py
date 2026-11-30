@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     # App
     cors_origins: str = "http://localhost:3000"
+    # Also allow origins matching this regex (e.g. Vercel preview URLs of the frontend).
+    cors_origin_regex: str = ""
     public_base_url: str = "http://localhost:8000"
     demo_user_id: str = "demo"
     timezone: str = "Asia/Kolkata"
