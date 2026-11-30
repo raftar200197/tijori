@@ -343,8 +343,8 @@ def template_answer(band: str, language: str, results: list[dict], reason: str |
     return limit_words(tmpl(reason, lk, script))
 
 
-def next_answer(language: str, item: dict, tz) -> str:
-    return limit_words(tmpl("next", lang_key(language)).format(a=short_label(item, tz)))
+def next_answer(language: str, item: dict, tz, script: str = "Latn") -> str:
+    return limit_words(tmpl("next", lang_key(language), script).format(a=short_label(item, tz)))
 
 
 def safe_speakable(answer: str, results: list[dict]) -> str:
