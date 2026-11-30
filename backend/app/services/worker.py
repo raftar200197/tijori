@@ -119,6 +119,28 @@ async def fetch_link_text(url: str) -> str:
         return f"URL: {url}\n(could not fetch: {e})"
 
 
+DATE_KEYS = ("date", "_on", "written", "issued", "created")
+
+
+def drop_invented_dates(ex: dict, source_text: str | None, now: datetime) -> dict:
+    """Gemini sometimes fills an unstated date with today's date. If a date-like field equals today
+    and today's date does not appear in the source text, drop it."""
+    if not source_text:
+        return ex
+    src = source_text.lower()
+    today_marks = {now.strftime(f).lower() for f in ("%d %b", "%d %B", "%b %d", "%B %d", "%d/%m", "%d-%m", "%Y-%m-%d")}
+    today_marks |= {m.lstrip("0") for m in today_marks}
+    if any(m in src for m in today_marks):
+        return ex
+    keep = []
+    for f in ex.get("fields") or []:
+        key, val = str(f.get("key", "")).lower(), str(f.get("value", "")).lower()
+        if any(k in key for k in DATE_KEYS) and any(m in val for m in today_marks):
+            continue
+        keep.append(f)
+    return {**ex, "fields": keep}
+
+
 def fallback_extraction(item: dict, text: str) -> dict:
     """No Gemini: a usable record for text and links; files cannot be read."""
     first = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
@@ -157,6 +179,7 @@ async def process_item(db, item: dict) -> None:
     if gemini.available():
         ex = await gemini.extract_item(data=data, mime_type=mime if data else None, text=text,
                                        context=item.get("context"), source=item.get("source"), now=now)
+        ex = drop_invented_dates(ex, text if data is None else None, now)
     elif data is None:
         ex = fallback_extraction(item, text or "")
     else:

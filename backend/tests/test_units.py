@@ -89,3 +89,16 @@ def test_new_types_rules_and_aliases():
     assert detect_doc_types("Train ticket dikhao") == ["train_ticket"]  # demo: never search results
     assert normalize("Tax Invoice") == "invoice" and normalize("job-opening") == "job_posting"
     assert normalize("made_up_type") == "other" and normalize(None) == "other"
+
+
+def test_drop_invented_dates():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.services.worker import drop_invented_dates
+    now = datetime(2026, 11, 30, 10, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ex = {"fields": [{"key": "written_on", "value": "30 Nov 2026"}, {"key": "topic", "value": "Mom Test"},
+                     {"key": "date", "value": "Wed, 25 Nov 2026"}]}
+    out = drop_invented_dates(ex, "Notes - Mom test\n1. ask about their lives", now)
+    assert [f["key"] for f in out["fields"]] == ["topic", "date"]
+    assert drop_invented_dates(ex, "Meeting on 30 Nov 2026", now) == ex  # stated in the text: keep
+    assert drop_invented_dates(ex, None, now) == ex  # images: nothing to check against

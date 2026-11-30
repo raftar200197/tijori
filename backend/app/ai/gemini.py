@@ -70,7 +70,7 @@ Return exactly this JSON shape:
   "doc_type": one of {doc_types},
   "title": "meaningful title, max 90 chars: what it is + what it is for + key specifics (e.g. 'Plumbing invoice for shower head & jet spray repair', 'Dune 3 – PVR Forum, Sat 7:30 PM')",
   "summary": "1–2 sentences",
-  "tags": ["3 to 6 lowercase tags"],
+  "tags": ["3 to 6 lowercase tags, including the category and purpose inferred from the content (e.g. 'plumbing', 'repair' for a shower invoice)"],
   "event_date": "ISO 8601 datetime with offset when the thing happens/is valid (show, flight departure, due date, policy expiry, journey date), else null",
   "fields": [{{"key": "snake_case", "label": "Human label", "value": "value as written", "sensitive": true|false}}],
   "checklist": [{{"text": "item", "done": false}}] or null (only for lists such as groceries),
