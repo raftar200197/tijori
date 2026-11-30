@@ -6,6 +6,7 @@ Voice-first personal memory vault. *Dump anything. Find everything by asking.*
 
 | | Link |
 |---|---|
+| **Demo video** | https://youtu.be/7VDiMCCb6n8 |
 | **Web app** | https://tijori-frontend.vercel.app |
 | **Android app (APK)** | [Download app-debug.apk](https://drive.google.com/file/d/1YRnHk2Fov5KH_ow9BzQTIUKNK4CZjz31/view?usp=sharing) (2.3 MB) |
 | **Backend API** | https://tijori-backend.vercel.app (interactive docs at [/docs](https://tijori-backend.vercel.app/docs)) |
