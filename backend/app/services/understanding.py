@@ -15,6 +15,7 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"\btrain\b|\birctc\b|\brailway|ರೈಲು|రైలు|ट्रेन", ["train_ticket"]),
     (r"\bbus\b", ["bus_ticket"]),
     (r"\bmovie|\bfilm\b|\bcinema|\bpvr\b|\binox\b|\bpicture\b|ಸಿನಿಮಾ|సినిమా|फिल्म|मूवी", ["movie_ticket"]),
+    (r"\bjobs?\b|hiring|opening|vacanc|naukri|\bjd\b|नौकरी", ["job_posting"]),
     (r"\bcv\b|resume|résumé|bio-?data|रिज्यूमे|बायोडाटा", ["resume"]),
     (r"\bpan\b|पैन", ["pan_card"]),
     (r"aadha+r|aadhar|आधार", ["aadhaar_card"]),

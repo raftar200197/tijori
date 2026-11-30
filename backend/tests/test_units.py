@@ -69,3 +69,10 @@ def test_resume_type():
     assert detect_doc_types("Priyanka ka CV dikhao") == ["resume"]
     assert detect_doc_types("show me the resume") == ["resume"]
     assert detect_doc_types("biodata bhejo") == ["resume"]
+
+
+def test_job_posting_type():
+    from app.services.understanding import detect_doc_types
+    assert detect_doc_types("DoorDash job post") == ["job_posting"]
+    assert detect_doc_types("LinkedIn wali job opening") == ["job_posting"]
+    assert detect_doc_types("Priyanka ka CV dikhao") == ["resume"]

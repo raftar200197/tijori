@@ -94,7 +94,7 @@ Rules:
 - Other types: extract every useful key fact as a snake_case field (names, numbers, dates, places, IDs).
   Resumes: name, email, phone, current role, education, experience, skills, languages.
 - sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank/card numbers.
-- A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card".
+- A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card". A job opening or hiring post is "job_posting".
 - Use the user's note to fill gaps (e.g. who sent it, what it is for). Resolve relative dates against Now.
 - Handwriting: read carefully; keep the original language/script of list items.
 """
