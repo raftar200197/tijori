@@ -71,16 +71,50 @@ def pdf_text(data: bytes) -> str:
         return ""
 
 
+REDIRECT_WRAPPERS = {
+    "www.linkedin.com": ("/safety/go", "url", "LinkedIn"),
+    "linkedin.com": ("/safety/go", "url", "LinkedIn"),
+    "l.facebook.com": ("/l.php", "u", "Facebook"),
+    "lm.facebook.com": ("/l.php", "u", "Facebook"),
+    "l.instagram.com": ("/", "u", "Instagram"),
+    "www.google.com": ("/url", "q", "Google"),
+    "www.youtube.com": ("/redirect", "q", "YouTube"),
+}
+TRACKING_PARAMS = ("utm_", "rcm", "trk", "fbclid", "gclid", "igshid", "si")
+
+
+def unwrap_url(url: str) -> tuple[str, str | None]:
+    """Strip app redirect wrappers and tracking params. Returns (url, opened_from platform or None)."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    opened_from = None
+    for _ in range(3):
+        parts = urlsplit(url)
+        wrap = REDIRECT_WRAPPERS.get(parts.netloc.lower())
+        if not wrap or not parts.path.startswith(wrap[0]):
+            break
+        target = dict(parse_qsl(parts.query)).get(wrap[1])
+        if not target:
+            break
+        url, opened_from = target, wrap[2]
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if not k.lower().startswith(TRACKING_PARAMS)]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), "")), opened_from
+
+
 async def fetch_link_text(url: str) -> str:
+    shared_url = url
+    url, opened_from = unwrap_url(url)
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            r = await client.get(url, headers={"User-Agent": "TijoriBot/0.1"})
+            r = await client.get(url, headers={"User-Agent": "Mozilla/5.0 (compatible; TijoriBot/0.1)"})
         html = r.text[:400_000]
         title = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
         body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
         body = re.sub(r"<[^>]+>", " ", body)
         body = re.sub(r"\s+", " ", body).strip()
-        return f"URL: {url}\nTitle: {title.group(1).strip() if title else ''}\n{body[:8000]}"
+        via = f"Opened from: {opened_from} external link (shared URL: {shared_url})\n" if opened_from else ""
+        return f"URL: {url}\n{via}Title: {title.group(1).strip() if title else ''}\n{body[:8000]}"
     except Exception as e:
         return f"URL: {url}\n(could not fetch: {e})"
 

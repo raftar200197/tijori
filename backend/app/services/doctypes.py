@@ -30,6 +30,7 @@ DOC_TYPES: dict[str, str] = {
     "invitation": "invitation",
     "recipe": "recipe",
     "note": "note",
+    "website": "website",
     "link": "link",
     "other": "item",
 }
@@ -42,7 +43,8 @@ ALIASES: dict[str, str] = {
     "insurance_policy": "insurance", "vehicle_insurance": "insurance",
     "job_post": "job_posting", "job_opening": "job_posting", "job": "job_posting",
     "train_schedule": "train_search", "train_search_results": "train_search",
-    "cv": "resume", "biodata": "resume",
+    "cv": "resume", "biodata": "resume", "portfolio": "website", "personal_website": "website",
+    "notes": "note", "book_notes": "note",
 }
 
 
