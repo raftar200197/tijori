@@ -1,9 +1,12 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from app.ai import sarvam
+from app.config import get_settings
+from app.db import get_db
 from app.schemas import SpeakRequest
 from app.security import rate_limit
 from app.services.sensitive import AADHAAR_RE, PAN_RE
+from app.services.vocab import vault_keyterms
 
 router = APIRouter(tags=["voice"], dependencies=[Depends(rate_limit("voice"))])
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
@@ -45,7 +48,14 @@ async def transcribe(audio: UploadFile = File(...), language_hint: str | None = 
         raise HTTPException(413, {"error": "audio_too_large", "message": "Keep recordings under 15 seconds."})
     try:
         filename, mime = audio_kind(audio.content_type, data)
-        out = await sarvam.transcribe(data, filename, mime, language_hint)
+        db = get_db()
+        user = get_settings().demo_user_id
+        if not language_hint:
+            try:
+                language_hint = ((await db.settings.find_one({"_id": user})) or {}).get("preferred_language")
+            except Exception:
+                language_hint = None
+        out = await sarvam.transcribe(data, filename, mime, language_hint, await vault_keyterms(db, user))
     except sarvam.SarvamUnavailable:
         raise HTTPException(503, {"error": "voice_unavailable",
                                   "message": "Voice isn't available right now. Please type your question."})

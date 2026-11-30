@@ -49,9 +49,21 @@ class Settings(BaseSettings):
     # Sarvam
     sarvam_api_key: str = ""
     sarvam_stt_model: str = "saaras:v4"
-    sarvam_stt_mode: str = "translit"
-    sarvam_tts_model: str = "bulbul:v3"
-    sarvam_tts_speaker: str = "shubh"
+    sarvam_stt_mode: str = "codemix"
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    sarvam_tts_speaker: str = "shubh"  # fallback speaker, used with the bulbul:v3 fallback model
+    # bulbul:v4-flash speaker per language. v4-flash has none for ml-IN / od-IN: those use bulbul:v3 + sarvam_tts_speaker.
+    sarvam_tts_speakers: dict[str, str] = {
+        "en-IN": "shubh_en_narration",
+        "hi-IN": "kabir_hi_conversational",
+        "bn-IN": "roopa_bn_conversational",
+        "ta-IN": "gokul_ta_narration",
+        "te-IN": "kavitha_te_conversation",
+        "kn-IN": "chaitra_kn_conversation",
+        "mr-IN": "nilesh_mr_conversation",
+        "gu-IN": "pooja_gu_conversational",
+        "pa-IN": "anand_pa_conversation",
+    }
 
     # Worker
     worker_enabled: bool = True

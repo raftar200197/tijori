@@ -1,6 +1,7 @@
 """Sarvam AI speech-to-text and text-to-speech (REST)."""
 
 import base64
+import json
 
 import httpx
 
@@ -25,13 +26,16 @@ def _headers() -> dict:
     return {"api-subscription-key": key}
 
 
-async def transcribe(audio: bytes, filename: str, content_type: str, language_hint: str | None) -> dict:
+async def transcribe(audio: bytes, filename: str, content_type: str, language_hint: str | None,
+                     keyterms: list[str] | None = None) -> dict:
     s = get_settings()
     data = {
         "model": s.sarvam_stt_model,
         "mode": s.sarvam_stt_mode,
         "language_code": language_hint or "unknown",
     }
+    if keyterms:
+        data["keyterms"] = json.dumps(keyterms, ensure_ascii=False)
     files = {"file": (filename or "audio.webm", audio, content_type or "application/octet-stream")}
     async with httpx.AsyncClient(timeout=45) as client:
         r = await client.post(f"{BASE}/speech-to-text", headers=_headers(), data=data, files=files)
@@ -47,16 +51,22 @@ async def transcribe(audio: bytes, filename: str, content_type: str, language_hi
 
 async def speak(text: str, language: str) -> bytes:
     s = get_settings()
+    lang = language if language in TTS_LANGS else "en-IN"
     payload = {
         "text": text[:2500],
-        "language_code": language if language in TTS_LANGS else "en-IN",
+        "language_code": lang,
         "model": s.sarvam_tts_model,
-        "speaker": s.sarvam_tts_speaker,
+        "speaker": s.sarvam_tts_speakers.get(lang) or s.sarvam_tts_speaker,
         "output_audio_codec": "mp3",
         "speech_sample_rate": 22050,
     }
+    if lang not in s.sarvam_tts_speakers:  # no v4-flash voice for this language
+        payload["model"] = "bulbul:v3"
     async with httpx.AsyncClient(timeout=45) as client:
         r = await client.post(f"{BASE}/text-to-speech", headers=_headers(), json=payload)
+        if r.status_code == 400 and payload["model"] != "bulbul:v3":
+            payload = {**payload, "model": "bulbul:v3", "speaker": "shubh"}
+            r = await client.post(f"{BASE}/text-to-speech", headers=_headers(), json=payload)
     if r.status_code >= 400:
         raise SarvamError(f"Sarvam TTS {r.status_code}: {r.text[:300]}")
     audios = r.json().get("audios") or []
