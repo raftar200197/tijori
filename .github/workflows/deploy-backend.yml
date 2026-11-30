@@ -33,6 +33,9 @@ jobs:
         with:
           node-version: 20
 
+      # `vercel build` uses uv to build Python functions
+      - uses: astral-sh/setup-uv@v6
+
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
 
