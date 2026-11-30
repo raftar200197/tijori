@@ -12,7 +12,9 @@ from app.config import get_settings
 from app.services import answers
 from app.services.items import new_id, scoring_view, serialize, utcnow
 from app.services.scoring import Scored, pick_band, score_items
-from app.services.understanding import Understanding, tokenize, understand_rules
+from app.services.understanding import (
+    Understanding, detect_script, tokenize, understand_rules, understanding_from_parse,
+)
 
 log = logging.getLogger(__name__)
 MAX_ITEMS_SCANNED = 500
@@ -20,38 +22,20 @@ _query_form: str | None = None  # which $vectorSearch query shape this cluster a
 _vector_off_until = 0.0
 
 
-async def understand(text: str, language_hint: str | None) -> Understanding:
+async def understand(text: str, language_hint: str | None, conversation=()) -> Understanding:
+    """One structured Gemini parse; the keyword rules only run when the parse is unavailable or unusable."""
     now = datetime.now(get_settings().tz)
     u = understand_rules(text, now, language_hint)
-    mode = get_settings().gemini_query_understanding
-    if u.unclear or not gemini.available() or mode == "never":
-        return u
-    # Rules read English/Hinglish keywords. A query in another script ("రెండు వారాల క్రితం …"), or one where the
-    # rules found no document type, goes to Gemini, which handles every Indian language and code-mixing.
-    if mode == "auto" and u.doc_types and u.script == "Latn":
+    if not (text or "").strip() or not gemini.available() or get_settings().gemini_query_understanding == "never":
         return u
     try:
-        g = await gemini.understand_query(text, now, language_hint)
+        parse = await gemini.parse_query(text=text, now=now, language_hint=language_hint,
+                                         conversation=list(conversation))
     except gemini.GeminiUnavailable as e:
-        log.info("Gemini understanding unavailable, using rules: %s", e)
+        log.info("Gemini parse unavailable, using rules: %s", e)
         return u
-    if g.get("unclear") and not u.doc_types:
-        u.unclear = True
-        return u
-    if not (language_hint and language_hint != "unknown") and g.get("language"):
-        u.language = g["language"]
-    u.search_text = g.get("search_text") or u.search_text
-    g_types = [t for t in g.get("doc_types") or [] if isinstance(t, str)]
-    u.doc_types = list(dict.fromkeys([*u.doc_types, *g_types])) if u.doc_types else g_types
-    if u.date_from is None:  # rules resolve dates exactly; Gemini fills the rest
-        try:
-            if g.get("date_from"):
-                u.date_from = date.fromisoformat(g["date_from"])
-                u.date_to = date.fromisoformat(g.get("date_to") or g["date_from"])
-        except ValueError:
-            pass
-    u.entities = list(dict.fromkeys([*u.entities, *[str(e).lower() for e in g.get("entities") or []]]))[:6]
-    return u
+    parsed = understanding_from_parse(text, parse, language_hint, detect_script(text))
+    return parsed or u
 
 
 async def vector_scores(db, user_id: str, query: str) -> dict[str, float]:

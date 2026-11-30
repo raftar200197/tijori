@@ -100,6 +100,14 @@ class Understanding:
     entities: list[str] = field(default_factory=list)
     unclear: bool = False
     script: str = "Latn"  # how the user wrote: Latn (incl. romanized Indic), Deva, Telu, Taml, …
+    # Filled by the structured Gemini parse (understanding_from_parse); defaults describe the rule-based path.
+    not_types: list[str] = field(default_factory=list)
+    date_precision: str = "exact"  # exact | approximate
+    date_refers: str = "either"  # event | saved | either
+    names: list[str] = field(default_factory=list)
+    ask: str = "show"  # show | fact | list | status
+    fact_wanted: str | None = None
+    parsed: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -262,3 +270,49 @@ def understand_rules(text: str, now: datetime, language_hint: str | None = None)
         type_words |= {t for t in content if re.search(pattern, t)}
     u.entities = [t for t in content if t not in type_words and len(t) > 2][:5]
     return u
+
+
+def _parse_iso(v) -> date | None:
+    try:
+        return date.fromisoformat(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+def _str_list(v) -> list[str]:
+    return [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else []
+
+
+def understanding_from_parse(text: str, parse: dict, language_hint: str | None, script: str) -> Understanding | None:
+    """Validate the structured Gemini parse into an Understanding; None if nothing in it is usable."""
+    from app.services.doctypes import normalize
+
+    def types(v) -> list[str]:
+        out = [normalize(t) for t in _str_list(v)]
+        return list(dict.fromkeys(t for t in out if t != "other"))
+
+    if not isinstance(parse, dict):
+        return None
+    doc_types, not_types = types(parse.get("types")), types(parse.get("not_types"))
+    names = list(dict.fromkeys(_str_list(parse.get("names"))))[:6]
+    d = parse.get("date") if isinstance(parse.get("date"), dict) else {}
+    d_from = _parse_iso(d.get("from"))
+    d_to = _parse_iso(d.get("to")) or d_from
+    if d_from is None:
+        d_to = None
+    elif d_to < d_from:
+        d_from, d_to = d_to, d_from
+    ask = parse.get("ask") if parse.get("ask") in ("show", "fact", "list", "status") else None
+    if not (doc_types or names or d_from or ask):
+        return None
+    hinted = language_hint if language_hint and language_hint != "unknown" else None
+    fact = parse.get("fact_wanted")
+    return Understanding(
+        text=text, search_text=text, language=hinted or parse.get("language") or "en-IN", script=script,
+        doc_types=doc_types, not_types=not_types, date_from=d_from, date_to=d_to,
+        date_precision=d.get("precision") if d.get("precision") in ("exact", "approximate") else "exact",
+        date_refers=d.get("refers_to") if d.get("refers_to") in ("event", "saved", "either") else "either",
+        names=names, entities=list(names), ask=ask or "show",
+        fact_wanted=fact if isinstance(fact, str) and fact.strip() and fact != "null" else None,
+        unclear=bool(parse.get("unclear")) and not doc_types and not names, parsed=True,
+    )

@@ -191,35 +191,52 @@ async def extract_item(*, data: bytes | None, mime_type: str | None, text: str |
     return await _generate_json(parts, purpose="extract")
 
 
-UNDERSTAND_PROMPT = """You turn a spoken query to a personal document vault into search filters. The query may be in
-any Indian language — Hindi, Marathi, Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada, Malayalam — or English,
-usually code-mixed with English nouns, in native script or romanized, and may contain speech-recognition errors.
+PARSE_PROMPT = """You parse a spoken or typed query to a personal document vault into a structured search request.
+The query may be in any Indian language (Hindi, Marathi, Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada,
+Malayalam) or English, often code-mixed, in native script or romanized, and may contain speech-recognition errors.
 Now: {now} ({tz}), today is {weekday}. Language hint from speech recognition: {hint}.
+Last turns of this session (for follow-ups such as "the Saturday one"): {conversation}
 
 Query: "{q}"
 
-Return JSON:
-{{
-  "language": "BCP-47 code of the query language: en-IN, hi-IN (also Hinglish), mr-IN, bn-IN, gu-IN, pa-IN, od-IN, ta-IN, te-IN, kn-IN or ml-IN",
-  "search_text": "short normalized ENGLISH search phrase (translate the meaning); keep names and entities as spoken",
-  "doc_types": [ordered list of matching types from {doc_types}; most specific first; [] if the user did not
-                clearly ask for a kind of document — never guess a list, never "other"],
-  "date_from": "YYYY-MM-DD or null", "date_to": "YYYY-MM-DD or null",
-  "entities": ["names, places, brands, topics mentioned, e.g. 'PVR', 'mom', 'metric'"],
-  "unclear": true only if the query is unintelligible
-}}
-Rules: coupon / promo / discount codes are "offer". Put brand, shop and people names in entities, keeping
-multi-word names whole ("Whole Truth", "Ram Hardware"). "kal" means tomorrow unless the verb is past tense. "weekend" is the coming Saturday–Sunday.
-A weekday name means its next occurrence (today if it is today). "boarding pass" → ["boarding_pass","flight_ticket"].
+Split the query into TARGET (what document the user wants), CUES (soft hints about it) and CONSTRAINTS (hard).
+- Cues are soft. Dates are approximate when the user is vague: "last week", "recently", "a couple of weeks ago" give a
+  wide range with precision "approximate"; a named day or date is "exact". "I saw it on LinkedIn" is a cue, not a name.
+- refers_to: "event" when the date is when the thing happens (flight day, bill date); "saved" when the user says when they
+  got, saved or were sent it ("the one I saved last week", "she sent me on Friday"); otherwise "either".
+- Hard constraints: named brands, people and places go in "names" (keep multi-word names whole, as written); a kind of
+  document the user clearly does NOT want goes in "not_types".
+- Conversational filler ("that guy", "the thing", "please show me", "I forgot") is never a name.
+- Word traps: a common word is not a name unless the query clearly means one. "Mom" in "photo with Mom" is a person, but
+  "Mom" in "the Mom Test book notes" is part of a title.
+- "kal" means tomorrow unless the verb is past tense. "weekend" is the coming Saturday-Sunday. A weekday name is its
+  next occurrence. Resolve all dates to absolute YYYY-MM-DD using today's date.
+- types: ordered, most specific first, only from this list: {doc_types}. Use [] unless the user clearly asked for a
+  kind of document; never guess and never use "other". Coupon / promo / discount codes are "offer".
+- ask: "show" (find the document), "fact" (a value inside it, put its field name in fact_wanted, e.g. policy_number),
+  "list" (several items), "status" (state of something, e.g. is it processed).
+
+Return JSON only:
+{{"language": "BCP-47: en-IN, hi-IN (also Hinglish), mr-IN, bn-IN, gu-IN, pa-IN, od-IN, ta-IN, te-IN, kn-IN or ml-IN",
+  "script": "ISO 15924 of how the user wrote: Latn, Deva, Telu, Taml, ...",
+  "ask": "show | fact | list | status",
+  "types": [], "not_types": [],
+  "date": {{"from": "YYYY-MM-DD or null", "to": "YYYY-MM-DD or null", "precision": "exact | approximate",
+           "refers_to": "event | saved | either"}},
+  "names": [], "fact_wanted": "field name or null",
+  "unclear": true only if the query is unintelligible}}
 """
 
 
-async def understand_query(text: str, now: datetime, language_hint: str | None) -> dict:
-    prompt = UNDERSTAND_PROMPT.format(
+async def parse_query(*, text: str, now: datetime, language_hint: str | None, conversation: list[dict]) -> dict:
+    turns = "; ".join(
+        f'user: "{str(t.get("query", ""))[:200]}" -> reply: "{str(t.get("reply", ""))[:200]}"' for t in conversation[-2:]
+    ) or "(none)"
+    prompt = PARSE_PROMPT.format(
         now=now.isoformat(timespec="minutes"), tz=get_settings().timezone, weekday=now.strftime("%A"),
-        hint=language_hint or "none", q=text.replace('"', "'"), doc_types=list(DOC_TYPES),
+        hint=language_hint or "none", q=text.replace('"', "'"), doc_types=list(DOC_TYPES), conversation=turns,
     )
-    return await _generate_json([prompt], purpose="understand", fast=True, timeout=get_settings().gemini_query_timeout)
+    return await _generate_json([prompt], purpose="parse", fast=True, timeout=get_settings().gemini_parse_timeout)
 
 
 LANG_NAMES = {"en-IN": "English", "hi-IN": "Hindi", "mr-IN": "Marathi", "bn-IN": "Bengali", "gu-IN": "Gujarati",

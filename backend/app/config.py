@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     # "auto": rules first, Gemini only when rules find no type/date; "always"; "never"
     gemini_query_understanding: str = "auto"
     gemini_query_timeout: float = 4.0
+    gemini_parse_timeout: float = 2.5
 
     # Sarvam
     sarvam_api_key: str = ""
