@@ -175,6 +175,12 @@ async def process_item(db, item: dict) -> None:
             text, data = data.decode("utf-8", errors="replace"), None
     if item.get("url"):
         text = await fetch_link_text(item["url"])
+    elif item.get("text"):
+        # A shared message often carries the real content behind a link ("Find ticket details here …").
+        links = list(dict.fromkeys(re.findall(r"https?://[^\s<>\"')]+", item["text"])))[:2]
+        pages = [await fetch_link_text(u) for u in links]
+        if pages:
+            text = item["text"] + "".join(f"\n\nLINKED PAGE:\n{p}" for p in pages)
 
     if gemini.available():
         ex = await gemini.extract_item(data=data, mime_type=mime if data else None, text=text,

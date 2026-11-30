@@ -102,3 +102,9 @@ def test_drop_invented_dates():
     assert [f["key"] for f in out["fields"]] == ["topic", "date"]
     assert drop_invented_dates(ex, "Meeting on 30 Nov 2026", now) == ex  # stated in the text: keep
     assert drop_invented_dates(ex, None, now) == ex  # images: nothing to check against
+
+
+def test_offer_type():
+    from app.services.understanding import detect_doc_types
+    assert detect_doc_types("Puma sale kab tak hai") == ["offer"]
+    assert detect_doc_types("Whole Truth ka coupon code") == ["offer"]

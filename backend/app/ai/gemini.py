@@ -86,10 +86,16 @@ exclusions, deductibles, how to claim, fares per class with availability, durati
 or issue timestamps, links. Combine repeating rows into one field value, e.g.
 items = "Shower (₹720.34), HF Gun Major (₹550.85)". Up to 30 fields. Never invent values: only facts present in the item or the user's note. Leave out a
 field (e.g. a date) that the item does not state; never use today's date as a stand-in.
-Value formats: dates "Wed, 25 Nov 2026"; money "₹1,500.00" as printed; times "08:00".
+Value formats: dates "Wed, 25 Nov 2026"; money "₹1,500.00" as printed; times as printed, keeping AM/PM
+("10:15 PM"). If a date has no year, infer it: choose the year in which the printed weekday matches that date,
+closest to Now (e.g. "Tue, 24 Nov" seen in Nov 2026 is 2026). Copy names in full ("ENE Repeat", not "ENE").
 
-Use EXACTLY these keys for these types (contract; no other fields for them):
+Use EXACTLY these keys for these types (contract). movie_ticket may add the optional keys listed; the
+others take no other fields:
     movie_ticket:  movie, theatre, date, time, seats, booking_id
+                   (optional: language_format, screen, tickets, total_amount, ticket_type, booked_on, ticket_link)
+  seats = seat numbers only, as listed ("K5, K6, K7"), never the screen; booked_on = the booking site, also
+  inferred from the link's domain (bookmyshow.com → BookMyShow, district.in → District, paytm → Paytm)
     pan_card:      name, pan (sensitive), dob
     flight_ticket: flight, route, departure, pnr
     boarding_pass: flight, seat, gate, boarding, pnr
@@ -121,11 +127,16 @@ Use these keys first for these types (add more fields for any other facts presen
                    duration, days it runs"), route_<r>_train_<n>_fares ("3A ₹1,070 (AVL 3), 2A ₹1,470 (WL 48)")
     train_ticket:  train, pnr, journey_date, from, to, departure, arrival, class, coach, seats, passengers, fare
     resume:        name, email, phone, current_role, education, experience, skills, languages
+    offer:         brand, brand_category, offer, coupon_code, valid_from, valid_till, conditions, reason, type
+                   (e.g. "Promotional image", "Promotional message"); coupon_code "None shown" if absent,
+                   valid_till "Not stated" if absent
 
 Document types:
 - A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card".
   A job opening or hiring post is "job_posting". A personal / company website or portfolio is "website".
-  The user's own notes, lists of learnings or book notes are "note" (also fill bullets). A shop/service bill or tax invoice is "invoice".
+  The user's own notes, lists of learnings or book notes are "note" (also fill bullets).
+  Sales, discounts, coupon or promo codes are "offer". A booked movie ticket is "movie_ticket" even when it
+  arrives as a booking-details page or link (booked_on = BookMyShow, PVR app, …). A shop/service bill or tax invoice is "invoice".
   An income-tax challan / tax payment receipt is "tax_challan".
 - A ticket is only "train_ticket" / "flight_ticket" / "movie_ticket" if it is BOOKED (has a PNR, booking ID or
   seats assigned). Screenshots of search results, schedules or fare lists are "train_search" (status:

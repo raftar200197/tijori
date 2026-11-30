@@ -32,6 +32,7 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"insurance|\bpolicy\b|\bbima\b", ["insurance"]),
     (r"warranty", ["warranty"]),
     (r"recipe", ["recipe"]),
+    (r"coupon|promo\s*code|discount|\boffers?\b|\bsale\b|\bdeal\b|black\s*friday|% ?off\b", ["offer"]),
 ]
 
 WEEKDAYS: dict[str, int] = {
