@@ -1,0 +1,125 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+@import "../styles/components.css";
+
+@layer base {
+  html {
+    background: var(--color-neutral);
+    color: var(--color-secondary);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body-md);
+    line-height: var(--text-body-md--line-height);
+    letter-spacing: var(--text-body-md--letter-spacing);
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- Bottom sheet (<dialog>) ---------- */
+
+dialog.sheet {
+  /* Mobile: docked to the bottom edge. */
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 640px;
+  max-height: 88dvh;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--color-neutral);
+  color: var(--color-secondary);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.3s;
+  transition-timing-function: var(--ease-out-soft);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(24px);
+  }
+
+  /* Tablet/desktop: centered card. */
+  @media (width >= 48rem) {
+    margin: auto;
+    border-radius: var(--radius-xl);
+  }
+}
+
+dialog.sheet:modal {
+  overscroll-behavior: contain;
+}
+
+:is(dialog.sheet[open]):where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(24px);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgb(10 7 8 / 0.4);
+
+    @starting-style {
+      background-color: rgb(10 7 8 / 0);
+    }
+  }
+}
+
+dialog.sheet::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(10 7 8 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.3s;
+  transition-behavior: allow-discrete;
+}
+
+/* ---------- Toasts (popover="manual") ---------- */
+
+.toaster[popover] {
+  inset: auto 0 0 0;
+  margin: 0 auto;
+  padding: 0 16px calc(88px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: 640px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* ---------- View transitions ---------- */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+  animation-timing-function: var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  dialog.sheet {
+    transition-duration: 0.1s;
+  }
+}

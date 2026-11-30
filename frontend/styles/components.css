@@ -1,0 +1,108 @@
+/*
+ * Component classes from design.md "components".
+ * Usage: <button class="btn-primary">, <div class="card">, <input class="input">
+ */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 8px 16px;
+  border-radius: calc(infinity * 1px);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+  letter-spacing: var(--text-body-md--letter-spacing);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@utility btn-primary {
+  background-color: var(--color-secondary);
+  color: var(--color-on-secondary);
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-on-surface);
+  }
+}
+
+@utility btn-secondary {
+  background-color: transparent;
+  color: var(--color-secondary);
+  border: 1px solid var(--color-tertiary);
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-secondary);
+  }
+}
+
+@utility btn-danger {
+  background-color: var(--color-primary);
+  color: var(--color-on-secondary);
+}
+
+@utility btn-link {
+  background-color: transparent;
+  color: var(--color-primary);
+  padding: 0;
+  height: auto;
+  border-radius: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@utility card {
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  border: 1px solid var(--color-tertiary);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+@utility input {
+  height: 40px;
+  padding: 8px 16px;
+  background-color: var(--color-neutral);
+  color: var(--color-secondary);
+  border: 1px solid var(--color-tertiary);
+  border-radius: calc(infinity * 1px);
+  font-size: var(--text-body-md);
+  line-height: var(--text-body-md--line-height);
+  width: 100%;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--color-secondary) 55%, transparent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 1px;
+  }
+}
+
+/* Small uppercase mono metadata (design.md: label-md / label-sm). */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  line-height: var(--text-label-md--line-height);
+  letter-spacing: var(--text-label-md--letter-spacing);
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
