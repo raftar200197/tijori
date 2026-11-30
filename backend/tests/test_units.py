@@ -62,3 +62,10 @@ def test_sensitive():
 def test_limit_words():
     assert limit_words("a b c", 15) == "a b c"
     assert len(limit_words(" ".join(["w"] * 30)).split()) == 15
+
+
+def test_resume_type():
+    from app.services.understanding import detect_doc_types
+    assert detect_doc_types("Priyanka ka CV dikhao") == ["resume"]
+    assert detect_doc_types("show me the resume") == ["resume"]
+    assert detect_doc_types("biodata bhejo") == ["resume"]

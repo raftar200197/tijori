@@ -84,7 +84,8 @@ Rules:
   Movie tickets: movie, theatre, date, time, seats, booking_id. Flights/boarding passes: airline, flight_number,
   from, to, date, departure_time, pnr, seat, gate, boarding_time. WiFi: network, username, password.
 - sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank/card numbers.
-- A boarding pass is "boarding_pass", not "flight_ticket".
+- A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card".
+  Resumes: name, email, phone, current role, education, experience, skills, languages.
 - Use the user's note to fill gaps (e.g. who sent it, what it is for). Resolve relative dates against Now.
 - Handwriting: read carefully; keep the original language/script of list items.
 """
