@@ -278,8 +278,10 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
     out: list[Scored] = []
     for it, tf in kept:
         hits, hay = hits_by[it["id"]], hays[it["id"]]
-        if hits and has_type and not typed_hit:
-            tf = max(tf, 0.85)  # the named item is what they want, whatever type was guessed
+        if hits and has_type and not typed_hit and vector_abs(vec_scores.get(it["id"])) >= 0.5:
+            # The named item is what they want, whatever type was guessed, when the meaning search agrees; an item
+            # that only mentions the word ("bike" in a bike insurance, for "bike RC") keeps its own type fit.
+            tf = max(tf, 0.85)
         dc = date_component(it, u, tz) if has_date else None
         sem = 0.5 * sems[it["id"]] + 0.5 * (sems[it["id"]] / best_sem)
         total, weights = w_sem * sem, w_sem

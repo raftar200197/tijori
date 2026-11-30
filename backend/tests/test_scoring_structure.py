@@ -161,6 +161,12 @@ def test_name_does_not_lift_another_kind_when_the_asked_kind_has_it():
                      inv("site", "website", text="portfolio, find me on LinkedIn")], u, {}, TZ)
     by = {x.item["id"]: x.score for x in s}
     assert by["job"] >= 80 and by["site"] < 50
-    # A wrong type guess is still rescued when only another kind carries the name.
-    s2 = score_items([inv("site", "website", text="portfolio, find me on LinkedIn")], u, {}, TZ)
+    # A wrong type guess is still rescued when only another kind carries the name and the meaning agrees.
+    s2 = score_items([inv("site", "website", text="portfolio, find me on LinkedIn")], u, {"site": 0.8}, TZ)
     assert s2[0].score >= 50
+
+
+def test_subject_word_alone_does_not_turn_insurance_into_an_rc():
+    u = Understanding(text="bike RC number", parsed=True, doc_types=["vehicle_rc"], names=["bike"], ask="fact")
+    s = score_items([inv("ins", "insurance", text="KTM bike insurance policy")], u, {"ins": 0.66}, TZ)
+    assert pick_band(s)[0] == "low"
