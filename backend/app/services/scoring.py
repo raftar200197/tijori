@@ -1,0 +1,163 @@
+"""Relevance scoring (0–100) and confidence bands.
+
+score = weighted mix of
+  semantic  (0.30) — Atlas vector score and/or keyword overlap
+  type      (0.45) — only when the query names a document type
+  date      (0.25) — only when the query names a date or range
+plus up to +10 for named entities found in the item, and −15 for an item
+superseded by another candidate of the requested type (boarding pass > ticket).
+"""
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from app.services.doctypes import label
+from app.services.understanding import Understanding, tokenize
+
+W_SEM, W_TYPE, W_DATE = 0.30, 0.45, 0.25
+HIGH, MEDIUM, GAP = 80, 50, 10
+
+
+@dataclass
+class Scored:
+    item: dict
+    score: int
+    matched_fields: list[str] = field(default_factory=list)
+    type_c: float = 0.0
+
+
+def item_haystack(item: dict) -> str:
+    parts = [
+        label(item.get("doc_type")), item.get("doc_type") or "", item.get("title") or "",
+        item.get("summary") or "", " ".join(item.get("tags") or []), item.get("context") or "",
+        item.get("source") or "",
+    ]
+    for f in item.get("fields") or []:
+        parts.append(f"{f.get('label', '')} {f.get('key', '')}")
+        if not f.get("sensitive"):
+            parts.append(str(f.get("value", "")))
+    for c in item.get("checklist") or []:
+        parts.append(c.get("text", ""))
+    parts.extend(item.get("bullets") or [])
+    return " ".join(parts)
+
+
+def _tok_match(q: str, toks: set[str]) -> bool:
+    if q in toks:
+        return True
+    if len(q) >= 4:
+        return any(t.startswith(q) or (len(t) >= 4 and q.startswith(t)) for t in toks)
+    return False
+
+
+def lexical_score(query_tokens: list[str], item: dict) -> float:
+    if not query_tokens:
+        return 0.0
+    toks = set(tokenize(item_haystack(item)))
+    hits = sum(1 for q in query_tokens if _tok_match(q, toks))
+    return hits / len(query_tokens)
+
+
+def vector_abs(score: float | None) -> float:
+    """Atlas cosine vectorSearchScore is (1 + cos) / 2; map the useful band to 0–1."""
+    if score is None:
+        return 0.0
+    return max(0.0, min(1.0, (score - 0.6) / 0.25))
+
+
+def _local_date(dt, tz) -> date | None:
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt)
+        except ValueError:
+            return None
+    if isinstance(dt, datetime):
+        return (dt.astimezone(tz) if dt.tzinfo else dt).date()
+    return dt
+
+
+def date_component(item: dict, u: Understanding, tz) -> float:
+    d = _local_date(item.get("event_date"), tz)
+    if d is None:
+        return 0.2
+    if u.date_from <= d <= u.date_to:
+        return 1.0
+    gap = min(abs((d - u.date_from).days), abs((d - u.date_to).days))
+    return 0.3 if gap <= 1 else 0.0
+
+
+def type_component(item: dict, u: Understanding) -> float:
+    dt = item.get("doc_type")
+    if not u.doc_types or dt not in u.doc_types:
+        return 0.0
+    return 1.0 if dt == u.doc_types[0] else 0.85
+
+
+def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
+    q_tokens = tokenize(u.search_text) or tokenize(u.text)
+    ents = [e.lower() for e in u.entities]
+    sems: dict[str, float] = {}
+    for it in items:
+        sems[it["id"]] = max(vector_abs(vec_scores.get(it["id"])), lexical_score(q_tokens, it))
+    best_sem = max(sems.values(), default=0.0)
+    has_type, has_date = bool(u.doc_types), u.date_from is not None
+    # No semantic signal at all (e.g. native-script query, no vector index): judge on type/date alone.
+    w_sem = W_SEM if best_sem > 0 or not (has_type or has_date) else 0.0
+    best_sem = best_sem or 1.0
+    weights = w_sem + (W_TYPE if has_type else 0) + (W_DATE if has_date else 0)
+
+    out: list[Scored] = []
+    for it in items:
+        sem = 0.5 * sems[it["id"]] + 0.5 * (sems[it["id"]] / best_sem)
+        total = w_sem * sem
+        matched: list[str] = []
+        tc = 0.0
+        if has_type:
+            tc = type_component(it, u)
+            total += W_TYPE * tc
+            if tc:
+                matched.append("doc_type")
+        if has_date:
+            dc = date_component(it, u, tz)
+            total += W_DATE * dc
+            if dc == 1.0:
+                matched.append("event_date")
+        score = 100 * total / weights
+        hay = set(tokenize(item_haystack(it)))
+        ent_hits = [e for e in ents if _tok_match(e, hay)]
+        score += min(10, 5 * len(ent_hits))
+        for f in it.get("fields") or []:
+            if not f.get("sensitive") and q_tokens and set(tokenize(str(f.get("value", "")))) & set(q_tokens):
+                matched.append(f.get("key"))
+        out.append(Scored(item=it, score=score, matched_fields=matched, type_c=tc))
+
+    by_id = {s.item["id"]: s for s in out}
+    for s in out:
+        sup = s.item.get("superseded_by")
+        if sup and sup in by_id and by_id[sup].type_c >= s.type_c and by_id[sup].type_c > 0:
+            s.score -= 15
+
+    for s in out:
+        s.score = int(round(max(0, min(100, s.score))))
+    # Highest score first; ties in chronological order (Saturday before Sunday).
+    out.sort(key=lambda s: (-s.score, _sort_date(s.item.get("event_date"))))
+    return out
+
+
+def _sort_date(dt) -> float:
+    if isinstance(dt, datetime):
+        return dt.timestamp()
+    return float("inf")
+
+
+def pick_band(scored: list[Scored]) -> tuple[str, list[Scored]]:
+    if not scored or scored[0].score < MEDIUM:
+        return "low", []
+    top = scored[0]
+    second = scored[1].score if len(scored) > 1 else 0
+    if top.score >= HIGH and top.score - second >= GAP:
+        return "high", [top]
+    floor = max(MEDIUM, top.score - 30)
+    return "medium", [s for s in scored[:3] if s.score >= floor] or [top]

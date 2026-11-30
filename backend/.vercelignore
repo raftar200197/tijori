@@ -1,0 +1,11 @@
+# Never upload local secrets or dev artifacts with `vercel deploy`.
+# Keys live in Vercel → Project → Settings → Environment Variables instead.
+.env
+.env.*
+!.env.example
+.venv/
+data/
+tests/
+.pytest_cache/
+__pycache__/
+*.pyc

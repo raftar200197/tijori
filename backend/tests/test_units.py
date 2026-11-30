@@ -1,0 +1,64 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from app.services.answers import limit_words
+from app.services.items import normalize_fields
+from app.services.scoring import Scored, pick_band
+from app.services.sensitive import is_sensitive_field, mask
+from app.services.understanding import detect_language, resolve_dates, understand_rules
+
+MON = date(2026, 11, 30)
+
+
+def test_dates():
+    assert resolve_dates("saturday ki movie", MON) == (date(2026, 12, 5), date(2026, 12, 5))
+    assert resolve_dates("is weekend", MON) == (date(2026, 12, 5), date(2026, 12, 6))
+    assert resolve_dates("kal ki flight", MON) == (date(2026, 12, 1), date(2026, 12, 1))
+    assert resolve_dates("kal kya bola tha", MON) == (date(2026, 11, 29), date(2026, 11, 29))
+    assert resolve_dates("aaj", MON) == (MON, MON)
+    assert resolve_dates("monday", MON) == (MON, MON)
+    assert resolve_dates("next saturday", MON) == (date(2026, 12, 12), date(2026, 12, 12))
+    sunday = date(2026, 12, 6)
+    assert resolve_dates("this weekend", sunday) == (date(2026, 12, 5), date(2026, 12, 6))
+    assert resolve_dates("pan card", MON) == (None, None)
+
+
+def test_language():
+    assert detect_language("Mera PAN number kya hai") == "hi-IN"
+    assert detect_language("Show me the whiteboard notes") == "en-IN"
+    assert detect_language("ನನ್ನ ಟಿಕೆಟ್") == "kn-IN"
+    assert detect_language("నా టికెట్") == "te-IN"
+
+
+def test_unclear():
+    u = understand_rules("   ", datetime(2026, 11, 30, tzinfo=ZoneInfo("Asia/Kolkata")))
+    assert u.unclear
+
+
+def _s(score):
+    return Scored(item={"id": str(score)}, score=score)
+
+
+def test_bands():
+    assert pick_band([_s(92), _s(60)])[0] == "high"
+    assert pick_band([_s(92), _s(88)])[0] == "medium"
+    assert pick_band([_s(70), _s(20)])[0] == "medium"
+    assert pick_band([_s(45)])[0] == "low"
+    assert pick_band([])[0] == "low"
+    band, shown = pick_band([_s(90), _s(85), _s(84), _s(83)])
+    assert band == "medium" and len(shown) == 3
+
+
+def test_sensitive():
+    assert is_sensitive_field("password", "Password", "x")
+    assert is_sensitive_field("id", "ID", "ABCPS1234K")
+    assert is_sensitive_field("number", "Number", "1234 5678 9012")
+    assert not is_sensitive_field("seats", "Seats", "H7, H8")
+    assert mask("ABCPS1234K") == "••••••234K"
+    f = normalize_fields([{"key": "PAN Number", "value": "ABCPS1234K"}, {"key": "x", "value": None}])
+    assert f == [{"key": "pan_number", "label": "Pan Number", "value": "ABCPS1234K", "sensitive": True}]
+
+
+def test_limit_words():
+    assert limit_words("a b c", 15) == "a b c"
+    assert len(limit_words(" ".join(["w"] * 30)).split()) == 15

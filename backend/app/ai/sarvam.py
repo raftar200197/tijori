@@ -1,0 +1,65 @@
+"""Sarvam AI speech-to-text and text-to-speech (REST)."""
+
+import base64
+
+import httpx
+
+from app.config import get_settings
+
+BASE = "https://api.sarvam.ai"
+TTS_LANGS = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+
+
+class SarvamUnavailable(Exception):
+    pass
+
+
+class SarvamError(Exception):
+    pass
+
+
+def _headers() -> dict:
+    key = get_settings().sarvam_api_key
+    if not key:
+        raise SarvamUnavailable("SARVAM_API_KEY is not set")
+    return {"api-subscription-key": key}
+
+
+async def transcribe(audio: bytes, filename: str, content_type: str, language_hint: str | None) -> dict:
+    s = get_settings()
+    data = {
+        "model": s.sarvam_stt_model,
+        "mode": s.sarvam_stt_mode,
+        "language_code": language_hint or "unknown",
+    }
+    files = {"file": (filename or "audio.webm", audio, content_type or "application/octet-stream")}
+    async with httpx.AsyncClient(timeout=45) as client:
+        r = await client.post(f"{BASE}/speech-to-text", headers=_headers(), data=data, files=files)
+    if r.status_code >= 400:
+        raise SarvamError(f"Sarvam STT {r.status_code}: {r.text[:300]}")
+    out = r.json()
+    return {
+        "transcript": (out.get("transcript") or "").strip(),
+        "language": out.get("language_code"),
+        "confidence": out.get("language_probability"),
+    }
+
+
+async def speak(text: str, language: str) -> bytes:
+    s = get_settings()
+    payload = {
+        "text": text[:2500],
+        "language_code": language if language in TTS_LANGS else "en-IN",
+        "model": s.sarvam_tts_model,
+        "speaker": s.sarvam_tts_speaker,
+        "output_audio_codec": "mp3",
+        "speech_sample_rate": 22050,
+    }
+    async with httpx.AsyncClient(timeout=45) as client:
+        r = await client.post(f"{BASE}/text-to-speech", headers=_headers(), json=payload)
+    if r.status_code >= 400:
+        raise SarvamError(f"Sarvam TTS {r.status_code}: {r.text[:300]}")
+    audios = r.json().get("audios") or []
+    if not audios:
+        raise SarvamError("Sarvam TTS returned no audio")
+    return base64.b64decode(audios[0])
