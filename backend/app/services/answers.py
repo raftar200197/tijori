@@ -10,6 +10,7 @@ from app.services.doctypes import label
 from app.services.sensitive import contains_secret, secret_values
 
 MAX_WORDS = 15
+SENSITIVE_TYPES = {"pan_card", "aadhaar_card"}
 
 T = {
     "high": {
@@ -186,12 +187,32 @@ for _key, _by_lang in {
     T[_key].update(_by_lang)
 
 
+# Devanagari Hindi, used when the user wrote Hindi in Devanagari (lk hi-IN, script Deva).
+HI_DEVA = {
+    "high": "यह रहा आपका {x}।",
+    "high_plural": "ये रहे आपके {x}।",
+    "high_sensitive_plural": "आपके {x} स्क्रीन पर हैं।",
+    "high_sensitive": "आपका {x} स्क्रीन पर है।",
+    "list": "लिस्ट में है: {x}।",
+    "choose2": "{a} या {b}?",
+    "choose1": "क्या यह {a} है?",
+    "no_items_of_type": "कोई {x} सेव नहीं है।",
+    "no_match_typed": "{x} मिले, पर ये डिटेल्स मैच नहीं हुईं।",
+    "no_match": "कुछ मैच नहीं हुआ। थोड़ा और बताइए।",
+    "still_processing": "अपलोड अभी प्रोसेस हो रहा है। थोड़ी देर में पूछिए।",
+    "unclear_speech": "माफ़ कीजिए, समझ नहीं आया। फिर से बोलिए।",
+    "next": "शायद यह: {a}?",
+}
+
+
 def lang_key(language: str | None) -> str:
     return language if language in T["high"] else "en-IN"
 
 
-def tmpl(key: str, lk: str) -> str:
-    """Template in the user's language; plural/sensitive variants fall back to the base wording."""
+def tmpl(key: str, lk: str, script: str = "Latn") -> str:
+    """Template in the user's language (and script, for Devanagari Hindi); plural/sensitive variants fall back to the base wording."""
+    if lk == "hi-IN" and script == "Deva" and key in HI_DEVA:
+        return HI_DEVA[key]
     base = key.replace("_plural", "")
     for k in (key, base):
         if lk in T.get(k, {}):
@@ -285,34 +306,41 @@ def has_sensitive(item: dict) -> bool:
 
 
 def template_answer(band: str, language: str, results: list[dict], reason: str | None,
-                    asked_type: str | None, tz, query: str | None = None) -> str:
+                    asked_type: str | None, tz, query: str | None = None,
+                    script: str = "Latn", fact_wanted: str | None = None) -> str:
     lk = lang_key(language)
     if band == "high":
         it = results[0]
+        if fact_wanted:
+            f = next((f for f in it.get("fields") or [] if f.get("key") == fact_wanted and f.get("value")), None)
+            if f:
+                if f.get("sensitive") or it.get("doc_type") in SENSITIVE_TYPES:
+                    return limit_words(tmpl("high_sensitive", lk, script).format(x=label(it.get("doc_type"))))
+                return limit_words(f"{f.get('label') or fact_wanted}: {f['value']}.")
         fact = fact_answer(query, it)
         if fact:
             return fact
         x = label(it.get("doc_type"))
         if it.get("checklist"):
-            return list_answer(tmpl("list", lk), [c["text"] for c in it["checklist"]])
+            return list_answer(tmpl("list", lk, script), [c["text"] for c in it["checklist"]])
         key = "high_sensitive" if has_sensitive(it) else "high"
         if x.endswith(("notes", "details")):
             key += "_plural"
-        return limit_words(tmpl(key, lk).format(x=x))
+        return limit_words(tmpl(key, lk, script).format(x=x))
     if band == "medium":
         labels = [short_label(r, tz) for r in results]
         if len(set(labels)) < len(labels):  # e.g. ticket and boarding pass for one flight
             labels = [f"{lab} {label(r.get('doc_type'))}" for lab, r in zip(labels, results)]
         if len(labels) == 1:
-            return limit_words(tmpl("choose1", lk).format(a=labels[0]))
+            return limit_words(tmpl("choose1", lk, script).format(a=labels[0]))
         a = ", ".join(labels[:-1])
-        return limit_words(tmpl("choose2", lk).format(a=a, b=labels[-1]))
+        return limit_words(tmpl("choose2", lk, script).format(a=a, b=labels[-1]))
     reason = reason or "no_match"
     if reason == "no_items_of_type":
-        return limit_words(tmpl("no_items_of_type", lk).format(x=label(asked_type)))
+        return limit_words(tmpl("no_items_of_type", lk, script).format(x=label(asked_type)))
     if reason == "no_match" and asked_type:
-        return limit_words(tmpl("no_match_typed", lk).format(x=label(asked_type)))
-    return limit_words(tmpl(reason, lk))
+        return limit_words(tmpl("no_match_typed", lk, script).format(x=label(asked_type)))
+    return limit_words(tmpl(reason, lk, script))
 
 
 def next_answer(language: str, item: dict, tz) -> str:
@@ -324,3 +352,13 @@ def safe_speakable(answer: str, results: list[dict]) -> str:
     if contains_secret(answer, secret_values(results)):
         return ""
     return answer
+
+
+def needs_llm_answer(u, band: str, top: dict | None) -> bool:
+    """The extra LLM answer call is only for status questions and facts no field of the top item holds."""
+    if u.ask == "status":
+        return True
+    if u.ask == "fact":
+        keys = {f.get("key") for f in (top or {}).get("fields") or []}
+        return not u.fact_wanted or u.fact_wanted not in keys
+    return False
