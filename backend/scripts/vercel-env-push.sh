@@ -28,9 +28,12 @@ while IFS= read -r line || [ -n "$line" ]; do
   [[ -z "$value" ]] && continue
   [[ " $SKIP " == *" $key "* ]] && continue
   for target in "${TARGETS[@]}"; do
-    vercel env rm "$key" "$target" --yes >/dev/null 2>&1 || true
-    printf "%s" "$value" | vercel env add "$key" "$target" >/dev/null 2>&1
-    echo "set $key ($target)"
+    # --value is exact; piping via stdin proved unreliable for some values.
+    if vercel env add "$key" --environment "$target" --value "$value" --force --yes >/dev/null 2>&1; then
+      echo "set $key ($target)"
+    else
+      echo "FAILED $key ($target)"
+    fi
   done
 done < "$ENV_FILE"
 
