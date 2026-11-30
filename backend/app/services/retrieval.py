@@ -133,7 +133,7 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
     if not u.unclear:
         items = [scoring_view(i) async for i in db.items.find({"user_id": user_id, "status": "ready"})
                  .sort("created_at", -1).limit(MAX_ITEMS_SCANNED)]
-        vec = await vector_scores(db, user_id, u.search_text or text)
+        vec = await vector_scores(db, user_id, text)
         scored = score_items(items, u, vec, get_settings().tz)
     if lid is not None:
         found = await lid

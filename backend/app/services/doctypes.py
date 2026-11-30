@@ -59,3 +59,28 @@ def normalize(doc_type: str | None) -> str:
 
 def label(doc_type: str | None) -> str:
     return DOC_TYPES.get(doc_type or "other", (doc_type or "item").replace("_", " "))
+
+
+# Types that are the same kind of thing for a user asking "my plumber bill" (symmetric groups).
+_GROUPS: list[set[str]] = [
+    {"invoice", "bill", "receipt"},
+    {"boarding_pass", "flight_ticket"},
+    {"resume", "website"},
+    {"note", "whiteboard", "meeting_notes"},
+    {"offer"},
+]
+RELATED: dict[str, set[str]] = {t: g for g in _GROUPS for t in g}
+# Catch-all types: could be anything, so neither a match nor a clear mismatch.
+NEUTRAL = {"other", "note", "link"}
+
+
+def type_fit(item_type: str | None, asked: list[str], excluded: list[str]) -> float | None:
+    """None = excluded; 1.0 asked; 0.6 related kind; 0.5 neutral catch-all; 0.0 a different kind."""
+    t = item_type or "other"
+    if t in excluded:
+        return None
+    if t in asked:
+        return 1.0
+    if any(t in RELATED.get(a, ()) for a in asked):
+        return 0.6
+    return 0.5 if t in NEUTRAL else 0.0

@@ -10,9 +10,9 @@ superseded by another candidate of the requested type (boarding pass > ticket).
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from app.services.doctypes import label
+from app.services.doctypes import label, type_fit
 from app.services.understanding import Understanding, tokenize
 
 W_SEM, W_TYPE, W_DATE = 0.30, 0.45, 0.25
@@ -81,7 +81,7 @@ def _local_date(dt, tz) -> date | None:
     return dt
 
 
-def date_component(item: dict, u: Understanding, tz) -> float:
+def _legacy_date_component(item: dict, u: Understanding, tz) -> float:
     d = _local_date(item.get("event_date"), tz)
     if d is None:
         return 0.0  # the query names a date; an undated item can't be shown to match it
@@ -104,7 +104,8 @@ def type_component(item: dict, u: Understanding) -> float:
     return 1.0 if dt == u.doc_types[0] else 0.85
 
 
-def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
+def _score_rules(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
+    """Scoring for the rule-based fallback understanding (unchanged behaviour)."""
     q_tokens = tokenize(u.search_text) or tokenize(u.text)
     ents = [e.lower() for e in u.entities]
     # Name-like words only (Latin script, 3+ letters): Indic-script tokens here are mostly function words.
@@ -134,7 +135,7 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
         hay_text = item_haystack(it).lower()
         hay = set(tokenize(hay_text))
         name_hit = name_strength(it, hay, hay_text)
-        date_ok = has_date and (date_component(it, u, tz) == 1.0 or saved_in_range(it, u, tz))
+        date_ok = has_date and (_legacy_date_component(it, u, tz) == 1.0 or saved_in_range(it, u, tz))
         total, weights_i = w_sem * sem, weights
         matched: list[str] = []
         tc = 0.0
@@ -149,7 +150,7 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
             if name_hit and not date_ok:
                 weights_i -= W_DATE  # "the code they sent last week": the date is about sending, not the item
             else:
-                dc = date_component(it, u, tz)
+                dc = _legacy_date_component(it, u, tz)
                 total += W_DATE * dc
                 if dc == 1.0:
                     matched.append("event_date")
@@ -173,12 +174,103 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
             if not x.name_hit:
                 x.score -= 25  # another item carries the name the user said
 
+    return _finish(out)
+
+
+APPROX_DAYS = 7  # "last two weeks" is fuzzy: an item a week either side still fits
+W_NAME, NAME_MAX = 5, 10
+NAME_MISS_PENALTY, MISS_CAP = 30, 45
+KEYWORD_BONUS = 15
+
+
+def _in_window(d: date, u: Understanding) -> bool:
+    slack = timedelta(days=APPROX_DAYS if u.date_precision == "approximate" else 0)
+    return u.date_from - slack <= d <= u.date_to + slack
+
+
+def date_component(item: dict, u: Understanding, tz) -> float | None:
+    """1.0 inside the window, 0.0 outside, None when the item has no date the query could mean."""
+    ds = []
+    if u.date_refers in ("event", "either"):
+        ds.append(_local_date(item.get("event_date"), tz))
+    if u.date_refers in ("saved", "either"):
+        ds.append(_local_date(item.get("created_at"), tz))
+    ds = [d for d in ds if d is not None]
+    if not ds:
+        return None
+    return 1.0 if any(_in_window(d, u) for d in ds) else 0.0
+
+
+def id_tokens(text: str) -> list[str]:
+    """Query tokens that look like IDs/codes: contain a digit, or 6+ uppercase alphanumerics (PNRs)."""
+    out = []
+    for t in re.findall(r"[A-Za-z0-9]+", text or ""):
+        if any(c.isdigit() for c in t) or (len(t) >= 6 and t.isupper()):
+            out.append(t.lower())
+    return out
+
+
+def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
+    raw = u.search_text or u.text
+    q_tokens = tokenize(raw)
+    names = [n.lower() for n in u.names]
+    ids = id_tokens(raw)
+    has_type, has_date = bool(u.doc_types), u.date_from is not None
+    kept = []
+    for it in items:
+        tf = type_fit(it.get("doc_type"), u.doc_types, u.not_types)
+        if tf is not None:  # None: the user ruled this kind out
+            kept.append((it, tf))
+    sems = {it["id"]: max(vector_abs(vec_scores.get(it["id"])), lexical_score(q_tokens, it)) for it, _ in kept}
+    best_sem = max(sems.values(), default=0.0)
+    w_sem = W_SEM if best_sem > 0 or not (has_type or has_date or names) else 0.0
+    best_sem = best_sem or 1.0
+
+    out: list[Scored] = []
+    for it, tf in kept:
+        hay_text = item_haystack(it)
+        hay = set(tokenize(hay_text))
+        hits = [n for n in names if _tok_match(n, hay)]
+        if hits and has_type:
+            tf = max(tf, 0.85)  # the named item is what they want, whatever type was guessed
+        dc = date_component(it, u, tz) if has_date else None
+        sem = 0.5 * sems[it["id"]] + 0.5 * (sems[it["id"]] / best_sem)
+        total, weights = w_sem * sem, w_sem
+        matched: list[str] = []
+        if has_type:
+            total, weights = total + W_TYPE * tf, weights + W_TYPE
+            if tf:
+                matched.append("doc_type")
+        if dc is not None:  # an item with no relevant date is neutral: the date weight is dropped
+            total, weights = total + W_DATE * dc, weights + W_DATE
+            if dc == 1.0:
+                matched.append("event_date")
+        score = 100 * total / weights if weights else 0
+        score += min(NAME_MAX, W_NAME * len(hits))
+        if names and not hits and dc != 1.0:
+            # Names something this item never mentions and no date vouches for it: a different thing entirely.
+            score = min(score - NAME_MISS_PENALTY, MISS_CAP)
+        if dc == 0.0 and not hits:
+            score = min(score, MISS_CAP)  # the query names a date this item clearly doesn't have
+        if ids:
+            score += min(KEYWORD_BONUS, KEYWORD_BONUS * sum(1 for t in ids if t in hay))
+        for f in it.get("fields") or []:
+            if not f.get("sensitive") and q_tokens and set(tokenize(str(f.get("value", "")))) & set(q_tokens):
+                matched.append(f.get("key"))
+        out.append(Scored(item=it, score=score, matched_fields=matched, type_c=tf, name_hit=bool(hits)))
+    return _finish(out)
+
+
+def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
+    return _score_parsed(items, u, vec_scores, tz) if u.parsed else _score_rules(items, u, vec_scores, tz)
+
+
+def _finish(out: list[Scored]) -> list[Scored]:
     by_id = {s.item["id"]: s for s in out}
     for s in out:
         sup = s.item.get("superseded_by")
         if sup and sup in by_id and by_id[sup].type_c >= s.type_c and by_id[sup].type_c > 0:
             s.score -= 15
-
     for s in out:
         s.score = int(round(max(0, min(100, s.score))))
     # Highest score first; ties in chronological order (Saturday before Sunday).
