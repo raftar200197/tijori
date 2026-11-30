@@ -40,7 +40,7 @@ def scrub(data):
     return json.loads(s)
 
 
-STATUS_TEXT = {200: "OK", 201: "Created", 202: "Accepted", 204: "No Content", 400: "Bad Request",
+STATUS_TEXT = {422: "Unprocessable Entity", 429: "Too Many Requests", 200: "OK", 201: "Created", 202: "Accepted", 204: "No Content", 400: "Bad Request",
                404: "Not Found", 413: "Payload Too Large", 415: "Unsupported Media Type", 503: "Service Unavailable"}
 
 
@@ -89,11 +89,19 @@ _, status = call("GET", "/api/dev/status")
 c_up, up = call("POST", "/api/items/upload-url", {"filename": "ticket.jpg", "mime_type": "image/jpeg", "size_bytes": 482133})
 c_big, big = call("POST", "/api/items/upload-url", {"filename": "scan.pdf", "mime_type": "application/pdf", "size_bytes": 6000000})
 c_type, badtype = call("POST", "/api/items/upload-url", {"filename": "a.zip", "mime_type": "application/zip", "size_bytes": 1000})
-_, items = call("GET", "/api/items?limit=2")
-first = items["items"][0]
+# Examples use demo data only: never capture items users saved themselves.
+from datetime import datetime as _dt
+import sys as _sys
+_sys.path.insert(0, __import__("os").path.join(__import__("os").path.dirname(__file__), ".."))
+from app.seed import demo_items as _demo_items
+DEMO_TITLES = {d["ex"]["title"] for d in _demo_items(_dt.now())}
+_, _all = call("GET", "/api/items?limit=100")
+_demo = [i for i in _all["items"] if i["title"] in DEMO_TITLES]
+items = {"items": _demo[:2], "next_cursor": "2026-11-30T05:00:00+00:00"}
+first = next(i for i in _demo if i["doc_type"] == "movie_ticket")
 _, item = call("GET", f"/api/items/{first['id']}")
-pan = next(i for i in call("GET", "/api/items?limit=50")[1]["items"] if i["doc_type"] == "pan_card")
-grocery = next(i for i in call("GET", "/api/items?limit=50")[1]["items"] if i["doc_type"] == "grocery_list")
+pan = next(i for i in _demo if i["doc_type"] == "pan_card")
+grocery = next(i for i in _demo if i["doc_type"] == "grocery_list")
 
 c_text, text_item = call("POST", "/api/items", {"text": "Gym locker code is 2219. Locker number 41.",
                                                 "source": "manual", "context_text": "Gym locker"})
@@ -108,8 +116,12 @@ _, q_unclear = call("POST", "/api/query", {"text": "", "input_mode": "voice"})
 _, q_next = call("POST", f"/api/query/{q_med['query_id']}/next", {"rejected_item_id": q_med["results"][0]["item"]["id"]})
 http.post(f"/api/query/{q_med['query_id']}/feedback", json={"item_id": q_med["results"][1]["item"]["id"], "action": "selected"})
 _, sessions = call("GET", "/api/sessions?limit=2")
+_own = {q_med["session_id"], q_high["session_id"], q_pan["session_id"], q_low["session_id"], q_unclear["session_id"]}
+sessions = {"sessions": [x for x in sessions["sessions"] if x["id"] in _own][:2], "next_cursor": None}
 _, session = call("GET", f"/api/sessions/{q_med['session_id']}")
 _, settings = call("GET", "/api/settings")
+c404, e404 = call("GET", "/api/items/itm_doesnotexist")
+c422, e422 = call("POST", "/api/query", {})
 
 # ── collection ────────────────────────────────────────────────────────────────
 SAVE_ITEM = ["const r = pm.response.json();", "if (r.item) pm.collectionVariables.set('itemId', r.item.id);"]
@@ -121,7 +133,7 @@ SAVE_QUERY = ["const r = pm.response.json();",
 dump = [
     req("1. Get upload URL", "POST", "/api/items/upload-url",
         "Step 1 of a file save. Validates size (≤ 5 MB → else 413 with a friendly message to show) and type "
-        "(images, PDF, plain text → else 415). Returns a presigned URL; the app then PUTs the file bytes to it "
+        "(image/jpeg, image/png, image/webp, application/pdf → else 415). Returns a presigned URL; the app then PUTs the file bytes to it "
         "directly (step 2), with the same Content-Type.",
         body={"filename": "ticket.jpg", "mime_type": "image/jpeg", "size_bytes": 482133},
         events=tests(["const r = pm.response.json();", "if (r.upload_url) {",
@@ -138,7 +150,7 @@ dump = [
         "then poll **Get item** every ~2 s until `status` is `ready` or `failed`. "
         "`context_text` is the optional note the user types or speaks (transcribe it first with /voice/transcribe).",
         body={"file_key": "{{fileKey}}", "mime_type": "image/jpeg", "filename": "ticket.jpg",
-              "source": "whatsapp", "context_text": "Saturday movie with Riya"},
+              "source": "app", "context_text": "Saturday movie with Riya"},
         events=tests(SAVE_ITEM)),
     req("Create item from text", "POST", "/api/items",
         "Save pasted/shared text. Send exactly one of `file_key`, `text` or `url`.",
@@ -165,7 +177,7 @@ dump = [
         "Detail bottom sheet, and the status poll after saving. `status`: processing | ready | failed. "
         "Fields with `sensitive: true` (PAN, passwords) should be masked by default with a reveal + Copy button. "
         "`checklist` (grocery lists) renders as a checklist; `bullets` (whiteboards) as a summary.",
-        examples=[("200 Ticket", 200, item), ("200 PAN card (sensitive field)", 200, pan),
+        examples=[("404 Not found", c404, e404), ("200 Ticket", 200, item), ("200 PAN card (sensitive field)", 200, pan),
                   ("200 Grocery list (checklist)", 200, grocery)]),
     req("Open original file", "GET", "/api/items/{{itemId}}/file",
         "Original image/PDF. Redirects (302) to a short-lived storage URL; use it directly as an <img>/<iframe> "
@@ -176,7 +188,8 @@ dump = [
 
 voice = [
     req("Transcribe speech", "POST", "/api/voice/transcribe",
-        "Send the recording (stop after 1.5 s silence or 15 s). Any common format: webm, m4a, mp3, wav, ogg. "
+        "Send the recording (stop after 1.5 s silence or 15 s): audio/webm (Chrome) or audio/mp4 (Safari) as recorded; "
+        "the filename is ignored. "
         "Show `transcript` as editable text; auto-submit it to /query after 2 s unless edited. Pass `language` "
         "on to /query. `error: \"unclear_speech\"` means nothing was heard: ask the user to repeat.",
         headers=[], form=[{"key": "audio", "type": "file", "src": []},
@@ -204,7 +217,11 @@ retrieve = [
         examples=[("medium: choose one", 200, q_med), ("high: single match", 200, q_high),
                   ("high: sensitive (PAN shown, not spoken)", 200, q_pan),
                   ("follow-up in same session", 200, q_follow),
-                  ("low: no items of type", 200, q_low), ("low: unclear speech", 200, q_unclear)]),
+                  ("low: no items of type", 200, q_low), ("low: unclear speech", 200, q_unclear),
+                  ("422 Missing text", c422, e422),
+                  ("429 Rate limited", 429, {"error": "rate_limited",
+                                             "message": "Too many requests. Please wait a moment and try again.",
+                                             "retry_after": 27})]),
     req("Not this (next match)", "POST", "/api/query/{{queryId}}/next",
         "User rejected a result: returns the next best candidate from the same query (same response shape as "
         "/query). Records a `rejected` action in History.",
@@ -230,17 +247,19 @@ settings_reqs = [
         body={"voice_enabled": True, "show_confidence": True, "preferred_language": "hi-IN"}),
 ]
 
+ADMIN_H = [{"key": "X-Admin-Key", "value": "{{adminKey}}"}]
+
 dev = [
     req("Health", "GET", "/api/health", "Liveness check.", examples=[("200 OK", 200, health)]),
-    req("Integration status", "GET", "/api/dev/status", "Which services are configured and working.",
+    req("Integration status", "GET", "/api/dev/status", "Which services are configured and working.", headers=ADMIN_H,
         examples=[("200 OK", 200, status)]),
     req("Seed demo data", "POST", "/api/dev/seed",
         "Resets the demo vault to the 18 demo items (6 scenarios + second Sunday ticket + 10 unrelated). "
         "`reset: true` deletes existing items and history first.",
-        body={"reset": True, "process_with_ai": False}),
+        body={"reset": True, "process_with_ai": False}, headers=JSON_H + ADMIN_H),
     req("Process queued items", "POST", "/api/dev/run-jobs",
         "Safety net: processes anything still queued. Normally not needed (polling Get item processes it).",
-        query=[("limit", "5")]),
+        query=[("limit", "5")], headers=ADMIN_H),
 ]
 
 collection = {
@@ -256,7 +275,12 @@ collection = {
             "Typical flows\n"
             "- Save a file: Get upload URL → PUT file → Create item → poll Get item until ready\n"
             "- Ask by voice: Transcribe → Query → Speak (speakable_text) → Feedback / Not this\n"
-            "- Dump tab: List items → Get item → Open file / Delete"
+            "- Dump tab: List items → Get item → Open file / Delete\n\n"
+            "Errors: every non-2xx response is {\"error\": \"<code>\", \"message\": \"<text to show the user>\"}, "
+            "sometimes with extras (max_bytes on 413, retry_after on 429, fields on 422).\n\n"
+            "Protection (until sign-in exists)\n"
+            "- /api/dev/* needs header X-Admin-Key: {{adminKey}} (set the adminKey variable; never ship it in the app).\n"
+            "- Per-IP rate limits return 429 rate_limited with retry_after seconds and a Retry-After header."
         ),
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
@@ -276,6 +300,7 @@ collection = {
         {"key": "resultItemId", "value": q_med["results"][0]["item"]["id"]},
         {"key": "fileKey", "value": ""},
         {"key": "uploadUrl", "value": ""},
+        {"key": "adminKey", "value": "", "description": "ADMIN_KEY from backend/.env (do not commit a value)"},
     ],
 }
 # The PUT-to-storage request targets the presigned URL, not baseUrl.
