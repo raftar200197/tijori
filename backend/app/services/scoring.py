@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from app.services.doctypes import label, type_fit
-from app.services.understanding import Understanding, tokenize
+from app.services.understanding import STOPWORDS, Understanding, tokenize
 
 W_SEM, W_TYPE, W_DATE = 0.30, 0.45, 0.25
 HIGH, MEDIUM, GAP = 80, 50, 10
@@ -201,20 +201,44 @@ def date_component(item: dict, u: Understanding, tz) -> float | None:
     return 1.0 if any(_in_window(d, u) for d in ds) else 0.0
 
 
-def id_tokens(text: str) -> list[str]:
-    """Query tokens that look like IDs/codes: contain a digit, or 6+ uppercase alphanumerics (PNRs)."""
+_MONTHS = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+
+
+def id_tokens(text: str, u: Understanding | None = None) -> list[str]:
+    """Query tokens that look like IDs/codes: 4+ chars mixing letters and digits, 6+ digits, or 6+ uppercase
+    letters (PNRs). Pieces of a date ("25th", "25nov", "20261125") are not IDs."""
+    stamps = set()
+    for d in (u.date_from, u.date_to) if u else ():
+        if d:
+            stamps |= {d.strftime("%Y%m%d"), d.strftime("%d%m%Y"), d.strftime("%d%m%y")}
     out = []
     for t in re.findall(r"[A-Za-z0-9]+", text or ""):
-        if any(c.isdigit() for c in t) or (len(t) >= 6 and t.isupper()):
-            out.append(t.lower())
+        low = t.lower()
+        if re.fullmatch(r"\d{1,2}(st|nd|rd|th)|\d{1,4}" + _MONTHS + r"|" + _MONTHS + r"\d{1,4}", low) or low in stamps:
+            continue
+        has_d, has_a = any(c.isdigit() for c in t), any(c.isalpha() for c in t)
+        if (has_d and has_a and len(t) >= 4) or (t.isdigit() and len(t) >= 6) or (len(t) >= 6 and t.isupper()):
+            out.append(low)
     return out
+
+
+def _name_hit(name: str, hay: set[str], hay_text: str) -> bool:
+    """A name is found when its phrase is in the item text, or all its content words are (not 'the', 1-letter)."""
+    n = name.strip().lower()
+    if not n:
+        return False
+    if n in hay_text:
+        return True
+    toks = tokenize(n)
+    words = [t for t in toks if len(t) > 1 and t not in STOPWORDS] or toks
+    return bool(words) and all(_tok_match(w, hay) for w in words)
 
 
 def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
     raw = u.search_text or u.text
     q_tokens = tokenize(raw)
     names = [n.lower() for n in u.names]
-    ids = id_tokens(raw)
+    ids = id_tokens(raw, u)
     has_type, has_date = bool(u.doc_types), u.date_from is not None
     kept = []
     for it in items:
@@ -230,7 +254,7 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
     for it, tf in kept:
         hay_text = item_haystack(it)
         hay = set(tokenize(hay_text))
-        hits = [n for n in names if _tok_match(n, hay)]
+        hits = [n for n in names if _name_hit(n, hay, hay_text.lower())]
         if hits and has_type:
             tf = max(tf, 0.85)  # the named item is what they want, whatever type was guessed
         dc = date_component(it, u, tz) if has_date else None
@@ -247,13 +271,14 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
                 matched.append("event_date")
         score = 100 * total / weights if weights else 0
         score += min(NAME_MAX, W_NAME * len(hits))
-        if names and not hits and dc != 1.0:
-            # Names something this item never mentions and no date vouches for it: a different thing entirely.
+        if ids:  # before the caps below, so a capped item stays capped
+            score += min(KEYWORD_BONUS, KEYWORD_BONUS * sum(1 for t in ids if t in hay))
+        if names and not hits and dc != 1.0 and vector_abs(vec_scores.get(it["id"])) < 0.5:
+            # Names something this item never mentions, no date vouches for it and the meaning search
+            # doesn't either (a native-script brand vs an English item would): a different thing entirely.
             score = min(score - NAME_MISS_PENALTY, MISS_CAP)
         if dc == 0.0 and not hits:
             score = min(score, MISS_CAP)  # the query names a date this item clearly doesn't have
-        if ids:
-            score += min(KEYWORD_BONUS, KEYWORD_BONUS * sum(1 for t in ids if t in hay))
         for f in it.get("fields") or []:
             if not f.get("sensitive") and q_tokens and set(tokenize(str(f.get("value", "")))) & set(q_tokens):
                 matched.append(f.get("key"))
