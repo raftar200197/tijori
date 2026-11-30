@@ -108,3 +108,16 @@ def test_fact_holders_skipped_when_the_asked_type_exists():
     assert retrieval.fact_holders(items, u, TZ) is None
     assert retrieval.fact_holders([_item("n", "note")], u, TZ) is None
 
+
+def test_parse_prompt_spells_out_calendar_weeks_and_unwraps_list(monkeypatch):
+    captured = {}
+
+    async def fake_json(parts, **k):
+        captured["p"] = parts[0]
+        return [{"ask": "show", "types": ["movie_ticket"]}]
+    monkeypatch.setattr(gemini, "_generate_json", fake_json)
+    out = asyncio.run(gemini.parse_query(text="last wk movie", now=datetime(2026, 11, 30, 10, tzinfo=TZ),
+                                         language_hint=None, conversation=[]))
+    assert out == {"ask": "show", "types": ["movie_ticket"]}
+    assert "last week 2026-11-23..2026-11-29" in captured["p"]
+    assert "this weekend 2026-12-05..2026-12-06" in gemini.date_anchors(date(2026, 12, 6))

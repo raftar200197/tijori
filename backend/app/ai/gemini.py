@@ -210,7 +210,8 @@ Split the query into TARGET (what document the user wants), CUES (soft hints abo
 - Word traps: a common word is not a name unless the query clearly means one. "Mom" in "photo with Mom" is a person, but
   "Mom" in "the Mom Test book notes" is part of a title.
 - "kal" means tomorrow unless the verb is past tense. "weekend" is the coming Saturday-Sunday. A weekday name is its
-  next occurrence. Resolve all dates to absolute YYYY-MM-DD using today's date.
+  next occurrence. Resolve all dates to absolute YYYY-MM-DD using today's date. Weeks run Monday-Sunday; use these
+  exact calendar ranges: {anchors}.
 - types: ordered, most specific first, only from this list: {doc_types}. Use [] unless the user clearly asked for a
   kind of document; never guess and never use "other". Coupon / promo / discount codes are "offer".
 - ask: "show" (find the document), "fact" (a value inside it, put its field name in fact_wanted, e.g. policy_number),
@@ -228,6 +229,18 @@ Return JSON only:
 """
 
 
+def date_anchors(today) -> str:
+    """Calendar weeks spelled out, so "last week" on a Monday is the previous Monday-Sunday, not 7 days back."""
+    from datetime import timedelta
+
+    mon = today - timedelta(days=today.weekday())
+    sat = mon + timedelta(days=5)  # on a Sunday this is yesterday: the weekend in progress
+    rng = lambda a, b: f"{a.isoformat()}..{b.isoformat()}"  # noqa: E731
+    return (f'this week {rng(mon, mon + timedelta(days=6))}, last week {rng(mon - timedelta(days=7), mon - timedelta(days=1))}, '
+            f'next week {rng(mon + timedelta(days=7), mon + timedelta(days=13))}, this weekend {rng(sat, sat + timedelta(days=1))}, '
+            f'last weekend {rng(sat - timedelta(days=7), sat - timedelta(days=6))}')
+
+
 async def parse_query(*, text: str, now: datetime, language_hint: str | None, conversation: list[dict]) -> dict:
     turns = "; ".join(
         f'user: "{str(t.get("query", "")).replace(chr(34), chr(39))[:300]}" -> '
@@ -235,9 +248,13 @@ async def parse_query(*, text: str, now: datetime, language_hint: str | None, co
     ) or "(none)"
     prompt = PARSE_PROMPT.format(
         now=now.isoformat(timespec="minutes"), tz=get_settings().timezone, weekday=now.strftime("%A"),
+        anchors=date_anchors(now.date()),
         hint=language_hint or "none", q=text.replace('"', "'"), doc_types=list(DOC_TYPES), conversation=turns,
     )
-    return await _generate_json([prompt], purpose="parse", fast=True, timeout=get_settings().gemini_parse_timeout)
+    out = await _generate_json([prompt], purpose="parse", fast=True, timeout=get_settings().gemini_parse_timeout)
+    if isinstance(out, list) and len(out) == 1 and isinstance(out[0], dict):
+        out = out[0]  # the model sometimes wraps the object in a one-element array
+    return out
 
 
 LANG_NAMES = {"en-IN": "English", "hi-IN": "Hindi", "mr-IN": "Marathi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
