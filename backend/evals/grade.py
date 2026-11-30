@@ -91,10 +91,11 @@ def grade(results: list[dict]) -> dict:
         L["language"] += (r.get("detected") == r["language"]) if "language" in r and "detected" in r else 1
         want = SCRIPT.get(lang)
         L["script"] += (detect_script(r.get("answer_text") or "") == want) if want else 1
+    errors = sum(1 for r in results if r.get("error"))
     secs = sorted(r["secs"] for r in results)
     calls = [r["llm_calls"] for r in results if r.get("llm_calls") is not None]
     return {
-        "total": len(results), "passed": passed, "by_language": dict(by),
+        "total": len(results), "passed": passed, "errors": errors, "by_language": dict(by),
         "median_secs": statistics.median(secs) if secs else 0.0,
         "p90_secs": secs[min(len(secs) - 1, math.ceil(0.9 * len(secs)) - 1)] if secs else 0.0,
         "llm_calls_per_query": sum(calls) / len(calls) if calls else None,
@@ -105,6 +106,7 @@ def report(g: dict) -> str:
     out = [f"TOTAL {g['passed']}/{g['total']}", "lang    retrieval  language  script"]
     for lang, v in sorted(g["by_language"].items()):
         out.append(f"{lang:6}  {v['retrieval']:>2}/{v['n']:<2}      {v['language']:>2}/{v['n']:<2}     {v['script']:>2}/{v['n']:<2}")
+    out.append(f"errors {g['errors']}")
     out.append(f"median {g['median_secs']}s  p90 {g['p90_secs']}s  LLM calls/query {g['llm_calls_per_query']}")
     return "\n".join(out)
 

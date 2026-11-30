@@ -19,12 +19,33 @@ DATA = Path(__file__).parent / "data"
 INPUT_MODE = {"sheet_17": "voice", "multilingual_153": "text", "demo_8": "text"}
 
 
-def _record(q: dict, r: dict, secs: float, llm_calls) -> dict:
-    return {**q, "secs": round(secs, 1), "band": r.get("band"), "reason": r.get("reason"),
+def _record(q: dict, r: dict, secs: float, llm_calls, error: str | None = None) -> dict:
+    return {**q, **({"error": error} if error else {}), "secs": round(secs, 1), "band": r.get("band"), "reason": r.get("reason"),
             "detected": r.get("language"), "answer_text": r.get("answer_text"),
             "speakable_text": r.get("speakable_text"), "llm_calls": llm_calls,
             "results": [{"id": x["item"]["id"], "title": x["item"].get("title"), "doc_type": x["item"].get("doc_type"),
                          "score": x.get("score")} for x in r.get("results", [])]}
+
+
+async def post_query(c, payload: dict, tries: int = 3, backoff: float = 5.0) -> tuple[dict, str | None]:
+    """POST /api/query; retry 429/5xx/exceptions with backoff. Returns (json, error); error is set when the
+    final attempt failed (so the row is not silently graded as a normal miss)."""
+    err = None
+    for n in range(tries):
+        try:
+            resp = await c.post("/api/query", json=payload)
+            if resp.status_code == 429 or resp.status_code >= 500:
+                err = f"HTTP {resp.status_code}"
+            elif resp.status_code >= 400:
+                return {}, f"HTTP {resp.status_code}"
+            else:
+                return resp.json(), None
+        except Exception as e:  # noqa: BLE001
+            err = f"{type(e).__name__}: {str(e)[:80]}"
+        print("retry", err, flush=True)
+        if n < tries - 1:
+            await asyncio.sleep(backoff * (n + 1))
+    return {}, err
 
 
 async def main(a) -> None:
@@ -51,18 +72,9 @@ async def main(a) -> None:
             text = q["query"].replace(" (ask on 1 Dec)", "")
             before = sum(gemini.CALLS.values()) if gemini else None
             t = time.time()
-            r = None
-            for _ in range(3):
-                try:
-                    r = (await c.post("/api/query", json={"text": text, "input_mode": INPUT_MODE[a.set]})).json()
-                    break
-                except Exception as e:
-                    print("retry", q["id"], str(e)[:80], flush=True)
-                    await asyncio.sleep(10)
+            r, error = await post_query(c, {"text": text, "input_mode": INPUT_MODE[a.set]})
             secs = time.time() - t
-            if r is None:
-                r = {}
-            out.append(_record(q, r, secs, sum(gemini.CALLS.values()) - before if gemini else None))
+            out.append(_record(q, r, secs, sum(gemini.CALLS.values()) - before if gemini else None, error))
             print(f"{q['id']:12} {r.get('language')} {r.get('band')} {[x['item']['id'] for x in r.get('results', [])]} | {r.get('answer_text')}", flush=True)
             json.dump(out, open(a.out, "w"), ensure_ascii=False, indent=1)
             if i < len(queries) - 1:
