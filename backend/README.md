@@ -48,18 +48,23 @@ without Sarvam the `/voice` endpoints return 503.
 
 ## How a query works
 
-1. **Understand** (`services/understanding.py`): fast rules detect language, document type
-   (movie ticket, PAN, boarding pass…) and dates ("kal", "Saturday", "weekend"). Gemini is called only
-   when the rules find nothing (`GEMINI_QUERY_UNDERSTANDING=auto`).
-2. **Search** (`services/retrieval.py`): Atlas `$vectorSearch` on `item_chunks` (Atlas embeds the query
-   text itself), merged with keyword matching. If vector search is unavailable or rate-limited, keyword
-   matching carries on alone for a minute.
-3. **Score** (`services/scoring.py`): 0–100 from semantic match, type match and date match; a boarding
-   pass outranks its own flight ticket for boarding-pass queries.
-4. **Band**: high (≥80 and 10+ ahead), medium (50–79 or close race → up to 3 choices), low (<50 →
-   reason: `no_items_of_type`, `no_match`, `still_processing`, `unclear_speech`).
-5. **Answer** (`services/answers.py`): ≤15 words in the query's language (English, Hinglish, Kannada,
-   Telugu). `speakable_text` never contains sensitive values (PAN, Aadhaar, passwords).
+1. **Understand + search, in parallel** (`services/retrieval.py`): one structured Gemini parse
+   (`ai/gemini.PARSE_PROMPT`: language, ask show/fact/list/status, document types, excluded types, names, date
+   range with precision and whether it refers to the event or when it was saved, fact wanted) alongside Atlas
+   `$vectorSearch` on `item_chunks`. The prompt is given exact calendar weeks ("last week" = previous Monday-Sunday).
+   If the parse is unavailable, the keyword rules in `services/understanding.py` take over.
+2. **Score** (`services/scoring.py`, deterministic): meaning (vector score / keyword overlap), type fit
+   (`services/doctypes.type_fit`: asked 1.0, same document under another name such as bill/invoice/receipt 0.9,
+   related kind 0.6, catch-all 0.5), date (approximate ranges get 7 days of slack; "either" uses the item's own
+   date, the saved date only for undated items). Names must appear as whole words; an item missing a name is
+   capped at 45 unless a date or the meaning search vouches for it and no other item carries the name.
+3. **Band**: high (>=80 and 10+ ahead), medium (50-79 or close race, up to 3 choices; a `list` ask shows every
+   item >= 50, max 3), low (<50, reason `no_items_of_type`, `no_match`, `still_processing`, `unclear_speech`).
+   When no item of the asked kind exists, a fact the type is named after may come from another document
+   ("my PAN number" -> the tax challan's `pan` field).
+4. **Answer** (`services/answers.py`): a template in the user's language and script; a second Gemini call only
+   for status questions and facts no field of the top item holds. `speakable_text` never contains sensitive
+   values (PAN, Aadhaar, passwords).
 
 ## Endpoints
 
