@@ -21,13 +21,13 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"\bbus\b", ["bus_ticket"]),
     (r"\bmovie|\bfilm\b|\bcinema|\bpvr\b|\binox\b|\bpicture\b|ಸಿನಿಮಾ|సినిమా|फिल्म|मूवी", ["movie_ticket"]),
     (r"\bjobs?\b|hiring|opening|vacanc|naukri|\bjd\b|नौकरी", ["job_posting"]),
+    (r"website|\bportfolio\b|\bsite\b", ["website"]),
     (r"\bcv\b|resume|résumé|bio-?data|रिज्यूमे|बायोडाटा", ["resume"]),
     (r"\bpan\b|पैन", ["pan_card"]),
     (r"aadha+r|aadhar|आधार", ["aadhaar_card"]),
     (r"grocer|sabzi|sabji|kirana|\bsaa?maa?n\b|ration|किराना|सब्ज़ी|सब्जी", ["grocery_list", "shopping_list"]),
     (r"white\s*board|meeting\s*notes?", ["whiteboard", "meeting_notes"]),
     (r"\bnotes?\b", ["note"]),
-    (r"website|\bportfolio\b|\bsite\b", ["website"]),
     (r"\brc\b|registration\s+certificate", ["vehicle_rc"]),
     (r"wi-?fi|\brouter\b|वाईफाई", ["wifi"]),
     (r"password|पासवर्ड", ["wifi", "credentials"]),
@@ -65,7 +65,11 @@ STOPWORDS = set(
     wala wali wale aur ya bhi koi kuch hain ho raha rahi woh wo yeh ye is iss us
     yenu enu nanna thorisu torisu ide illa naa enti chupinchu choopinchu undi ledu
     ticket tickets tkt tkts notes note number details detail there should would could will need want share give
-    bring up send tell please supposed also all any
+    bring up send tell please supposed also all any and or but so uh um hmm like just really actually
+    who whom whose he she his her him they them their theirs we you your yours it this that these those
+    someone something somebody thing things stuff guy guys person people one ones some
+    know knew forgot forget remember recall think thought name named called retrieve find fetch look looking
+    shared saved sent got get gave there here then than very much many lot bit kind sort way
     """.split()
 )
 DATE_WORDS = set(WEEKDAYS) | {

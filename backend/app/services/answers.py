@@ -256,7 +256,8 @@ FACT_WORDS = {
     "price": ("total", "amount"), "amount": ("total", "amount", "total_amount"), "paid": ("amount", "premium_paid", "total"),
     "time": ("time", "departure", "boarding"), "theatre": ("theatre",), "seat": ("seats", "seat"), "seats": ("seats",),
     "gate": ("gate",), "link": ("apply_link", "url", "ticket_link"), "apply": ("apply_link", "how_to_apply"),
-    "phone": ("store_phone", "phone"), "email": ("email",), "challan": ("challan_no",), "policy": ("policy_number",),
+    "phone": ("store_phone", "phone"), "email": ("email",),
+    "name": ("person", "name", "owner", "passenger", "shared_by"), "who": ("person", "name", "shared_by", "owner"), "challan": ("challan_no",), "policy": ("policy_number",),
 }
 
 

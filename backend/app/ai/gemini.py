@@ -215,9 +215,13 @@ async def understand_query(text: str, now: datetime, language_hint: str | None) 
     return await _generate_json([prompt], fast=True, timeout=get_settings().gemini_query_timeout)
 
 
+LANG_NAMES = {"en-IN": "English", "hi-IN": "Hindi", "mr-IN": "Marathi", "bn-IN": "Bengali", "gu-IN": "Gujarati",
+              "pa-IN": "Punjabi", "od-IN": "Odia", "ta-IN": "Tamil", "te-IN": "Telugu", "kn-IN": "Kannada",
+              "ml-IN": "Malayalam"}
+
 ANSWER_PROMPT = """Write the reply of a voice assistant that just searched the user's personal vault.
 Today: {today}. User asked: "{q}"
-Reply in language {lang}, written in the user's own script ({script}): native script if they wrote in it; if they
+Reply in {lang_name} ({lang}), written in the user's own script ({script}): native script if they wrote in it; if they
 wrote romanized (Latn), reply romanized the same way (e.g. Hinglish, romanized Telugu). Keep names, IDs, codes and
 English nouns they used (bill, ticket, PAN) as they are.
 Result band: {band} (high = showing one item; medium = ask the user to choose; low = nothing shown, reason: {reason}).
@@ -254,7 +258,7 @@ async def compose_answer(*, query: str, language: str, band: str, reason: str | 
                          draft: str, script: str = "Latn") -> dict:
     prompt = ANSWER_PROMPT.format(
         today=datetime.now(get_settings().tz).strftime("%a, %d %b %Y"), q=query.replace('"', "'"), lang=language,
-        script=script, band=band, reason=reason or "-", draft=draft,
+        script=script, lang_name=LANG_NAMES.get(language, "English"), band=band, reason=reason or "-", draft=draft,
         items=json.dumps([_public_view(i) for i in items], ensure_ascii=False, default=str)[:4000],
     )
     return await _generate_json([prompt], temperature=0.4, fast=True, timeout=get_settings().gemini_query_timeout)
