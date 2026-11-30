@@ -19,7 +19,9 @@ def inv(item_id, doc_type, event=None, saved=None, text=""):
 
 def test_type_fit_values():
     assert type_fit("invoice", ["invoice"], []) == 1.0
-    assert type_fit("receipt", ["invoice"], []) == 0.6
+    assert type_fit("receipt", ["invoice"], []) == 0.9
+    assert type_fit("invoice", ["bill", "receipt"], []) == 0.9
+    assert type_fit("flight_ticket", ["boarding_pass"], []) == 0.6
     assert type_fit("other", ["invoice"], []) == 0.5
     assert type_fit("pan_card", ["invoice"], []) == 0.0
     assert type_fit("insurance", ["vehicle_rc"], ["insurance"]) is None
