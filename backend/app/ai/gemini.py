@@ -145,6 +145,9 @@ Document types:
 Other rules:
 - sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank account and card numbers.
 - Links shared from an app: platform = the site (LinkedIn, Instagram, YouTube…); keep every URL in the text.
+- If the text says PAGE NOT READABLE, never describe the bot check / sign-in page. Classify and fill fields from
+  the shared message, the site and the link parameters (e.g. bookingID → booking_id; bookmyshow.com booking
+  details → movie_ticket booked on BookMyShow). Leave out what is not known.
 - Use the user's note to fill gaps (e.g. who sent it, what it is for). Resolve relative dates against Now.
 - Handwriting: read carefully; keep the original language/script of list items.
 """

@@ -108,3 +108,9 @@ def test_offer_type():
     from app.services.understanding import detect_doc_types
     assert detect_doc_types("Puma sale kab tak hai") == ["offer"]
     assert detect_doc_types("Whole Truth ka coupon code") == ["offer"]
+
+
+def test_link_facts():
+    from app.services.worker import link_facts
+    f = link_facts("https://in.bookmyshow.com/booking-details?bookingID=TEAGFTB&transactionID=5291474857")
+    assert "in.bookmyshow.com" in f and "bookingID=TEAGFTB" in f

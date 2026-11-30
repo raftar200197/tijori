@@ -102,6 +102,22 @@ def unwrap_url(url: str) -> tuple[str, str | None]:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), "")), opened_from
 
 
+BLOCKED_MARKERS = (
+    "just a moment", "enable javascript and cookies", "verify you are human", "checking your browser",
+    "attention required", "access denied", "are you a robot", "agree & join linkedin", "sign in to view",
+    "please log in", "captcha",
+)
+
+
+def link_facts(url: str) -> str:
+    """What a link says by itself: site and query parameters (e.g. bookingID=TEAGFTB)."""
+    from urllib.parse import parse_qsl, urlsplit
+
+    parts = urlsplit(url)
+    params = "; ".join(f"{k}={v}" for k, v in parse_qsl(parts.query) if len(v) < 80)
+    return f"Site: {parts.netloc}; path: {parts.path}" + (f"; parameters: {params}" if params else "")
+
+
 async def fetch_link_text(url: str) -> str:
     shared_url = url
     url, opened_from = unwrap_url(url)
@@ -114,6 +130,11 @@ async def fetch_link_text(url: str) -> str:
         body = re.sub(r"<[^>]+>", " ", body)
         body = re.sub(r"\s+", " ", body).strip()
         via = f"Opened from: {opened_from} external link (shared URL: {shared_url})\n" if opened_from else ""
+        final = str(r.url)
+        head = (title.group(1) if title else "") + " " + body[:1500]
+        if r.status_code >= 400 or any(m in head.lower() for m in BLOCKED_MARKERS):
+            return (f"URL: {url}\n{via}PAGE NOT READABLE: the site showed a bot check or sign-in wall, not the content. "
+                    f"Use only the shared message and the link itself. {link_facts(final if final != url else url)}")
         return f"URL: {url}\n{via}Title: {title.group(1).strip() if title else ''}\n{body[:8000]}"
     except Exception as e:
         return f"URL: {url}\n(could not fetch: {e})"
