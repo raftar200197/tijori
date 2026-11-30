@@ -33,7 +33,11 @@ jobs:
         with:
           node-version: 20
 
-      # `vercel build` uses uv to build Python functions
+      # `vercel build` builds Python functions with uv, using the version in backend/.python-version
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: backend/.python-version
+
       - uses: astral-sh/setup-uv@v6
 
       - name: Install Vercel CLI
