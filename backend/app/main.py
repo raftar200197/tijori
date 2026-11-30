@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
+from app import errors
 from app.db import close_db, init_indexes
 from app.routers import dev, items, query, sessions, settings, voice
 from app.services.worker import worker_loop
@@ -65,7 +66,8 @@ async def lifespan(app: FastAPI):
     await close_db()
 
 
-app = FastAPI(title="Tijori API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Tijori API", version="0.3.0", lifespan=lifespan)
+errors.install(app)
 
 app.add_middleware(
     CORSMiddleware,
@@ -86,17 +88,6 @@ async def _lazy_init(request: Request, call_next):
 @app.get("/api/health")
 def health() -> dict:
     return {"status": "ok"}
-
-
-@app.exception_handler(404)
-async def _not_found(request: Request, exc):
-    from fastapi.responses import JSONResponse
-
-    detail = getattr(exc, "detail", None)
-    if detail and detail != "Not Found":  # our own 404s (e.g. item not found)
-        return JSONResponse({"detail": detail}, status_code=404)
-    return JSONResponse({"detail": "Not Found", "path": request.url.path,
-                         "root_path": request.scope.get("root_path", "")}, status_code=404)
 
 
 for r in (items, voice, query, sessions, settings, dev):

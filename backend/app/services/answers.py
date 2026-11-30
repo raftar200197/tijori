@@ -136,7 +136,7 @@ def short_label(item: dict, tz) -> str:
             ev = None
     if isinstance(ev, datetime):
         day = (ev.astimezone(tz) if ev.tzinfo else ev).strftime("%A")
-    place = _field(item, "theatre", "cinema", "venue", "airline", "flight_number", "train_name", "network")
+    place = _field(item, "theatre", "cinema", "venue", "flight", "airline", "flight_number", "train_name", "network")
     if day and place:
         return f"{day} {place.split(',')[0]}"
     if place:

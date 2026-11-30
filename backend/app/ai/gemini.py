@@ -75,17 +75,26 @@ Return exactly this JSON shape:
   "fields": [{{"key": "snake_case", "label": "Human label", "value": "exact value as written", "sensitive": true|false}}],
   "checklist": [{{"text": "item", "done": false}}] or null (only for lists such as groceries),
   "bullets": ["3 to 5 short bullet points"] or null (only for whiteboards / meeting notes / long notes),
-  "ref_ids": {{"pnr": null, "flight_number": null, "booking_id": null}},
+  "ref_ids": {{"pnr": null, "flight": null, "booking_id": null}},
   "extracted_text": "all readable text, verbatim, max 3000 chars"
 }}
 
 Rules:
-- Extract every useful key fact as a field: names, numbers, dates, times, places, seats, amounts, IDs.
-  Movie tickets: movie, theatre, date, time, seats, booking_id. Flights/boarding passes: airline, flight_number,
-  from, to, date, departure_time, pnr, seat, gate, boarding_time. WiFi: network, username, password.
+- Use EXACTLY these field keys for these types (no other fields for them):
+    movie_ticket:  movie, theatre, date, time, seats, booking_id
+    pan_card:      name, pan (sensitive), dob
+    flight_ticket: flight, route, departure, pnr
+    boarding_pass: flight, seat, gate, boarding, pnr
+    wifi:          network, username, password (sensitive)
+    grocery_list:  no fields — put every item in checklist
+    whiteboard:    no fields — put 3 to 5 points in bullets
+  Formats: flight = carrier code + number as printed, e.g. "6E-512"; route = "BLR → DEL";
+  departure = "Tue, 01 Dec 2026, 06:10"; boarding = boarding time "05:30"; pnr = booking reference
+  in capitals. Use the same flight and pnr values on a ticket and its boarding pass.
+- Other types: extract every useful key fact as a snake_case field (names, numbers, dates, places, IDs).
+  Resumes: name, email, phone, current role, education, experience, skills, languages.
 - sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank/card numbers.
 - A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card".
-  Resumes: name, email, phone, current role, education, experience, skills, languages.
 - Use the user's note to fill gaps (e.g. who sent it, what it is for). Resolve relative dates against Now.
 - Handwriting: read carefully; keep the original language/script of list items.
 """

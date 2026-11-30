@@ -16,7 +16,7 @@ from app.storage import LocalStorage, get_storage
 
 router = APIRouter(tags=["dump"])
 
-ALLOWED_PREFIXES = ("image/", "application/pdf", "text/plain")
+ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
 
 
 def _too_large() -> HTTPException:
@@ -26,10 +26,13 @@ def _too_large() -> HTTPException:
                                "max_bytes": max_b})
 
 
-def _check_type(mime: str) -> None:
-    if not mime or not mime.startswith(ALLOWED_PREFIXES):
-        raise HTTPException(415, {"error": "unsupported_type",
-                                  "message": "Only images, PDFs and text files can be saved."})
+def _check_type(mime: str | None) -> str:
+    m = (mime or "").split(";")[0].strip().lower()
+    if m == "image/jpg":
+        m = "image/jpeg"
+    if m not in ALLOWED_TYPES:
+        raise HTTPException(415, {"error": "unsupported_type", "message": "That file type isn't supported yet."})
+    return m
 
 
 def _file_key(user_id: str, filename: str, mime: str) -> str:
@@ -58,10 +61,10 @@ async def upload_url(body: UploadUrlRequest):
     s = get_settings()
     if body.size_bytes > s.max_upload_bytes:
         raise _too_large()
-    _check_type(body.mime_type)
-    key = _file_key(s.demo_user_id, body.filename, body.mime_type)
-    return {"file_key": key, "upload_url": get_storage().presign_put(key, body.mime_type), "expires_in": 600,
-            "method": "PUT", "headers": {"Content-Type": body.mime_type}}
+    mime = _check_type(body.mime_type)
+    key = _file_key(s.demo_user_id, body.filename, mime)
+    return {"file_key": key, "upload_url": get_storage().presign_put(key, mime), "expires_in": 600,
+            "method": "PUT", "headers": {"Content-Type": mime}}
 
 
 async def _queue(db, item_id: str, background: BackgroundTasks) -> None:
@@ -87,7 +90,7 @@ async def create_item(body: CreateItemRequest, background: BackgroundTasks):
         if size > s.max_upload_bytes:
             await get_storage().delete(body.file_key)
             raise _too_large()
-        mime = body.mime_type or mimetypes.guess_type(body.file_key)[0] or "application/octet-stream"
+        mime = _check_type(body.mime_type or mimetypes.guess_type(body.file_key)[0])
         item = new_item(user_id=s.demo_user_id, kind=kind_for_mime(mime), source=body.source, context=context,
                         file_key=body.file_key, mime_type=mime, size_bytes=size, filename=body.filename)
     elif body.url:
@@ -107,8 +110,8 @@ async def upload_and_create(background: BackgroundTasks, file: UploadFile = File
     data = await file.read(s.max_upload_bytes + 1)
     if len(data) > s.max_upload_bytes:
         raise _too_large()
-    mime = file.content_type or mimetypes.guess_type(file.filename or "")[0] or "application/octet-stream"
-    _check_type(mime)
+    mime = _check_type(file.content_type if file.content_type not in (None, "", "application/octet-stream")
+                       else mimetypes.guess_type(file.filename or "")[0])
     key = _file_key(s.demo_user_id, file.filename or "upload", mime)
     await get_storage().put(key, data, mime)
     db = get_db()

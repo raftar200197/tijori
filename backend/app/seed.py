@@ -171,8 +171,8 @@ def demo_items(now: datetime) -> list[dict]:
             "source": "gallery", "context": "My PAN card", "created_at": ago(days=40),
             "ex": {"doc_type": "pan_card", "title": "PAN card – Rahul Sharma",
                    "summary": "Income Tax PAN card for Rahul Sharma.", "tags": ["pan", "id", "tax", "kyc"],
-                   "fields": [("name", "Name", "Rahul Sharma"), ("father_name", "Father's name", "Suresh Sharma"),
-                              ("dob", "Date of birth", "14/08/1994"), ("pan_number", "PAN", "ABCPS1234K", True)]},
+                   "fields": [("name", "Name", "Rahul Sharma"), ("pan", "PAN", "ABCPS1234K", True),
+                              ("dob", "Date of birth", "14/08/1994")]},
         },
         {
             "text": "Beta, aate hue yeh le aana:\nAtta 5 kg\nToor dal 1 kg\nDoodh 2 packet\nTamatar 1 kg\nPyaaz 2 kg\nDahi\nHaldi\nBread",
@@ -182,7 +182,7 @@ def demo_items(now: datetime) -> list[dict]:
                    "tags": ["grocery", "mom", "shopping", "list"],
                    "checklist": ["Atta 5 kg", "Toor dal 1 kg", "Doodh 2 packet", "Tamatar 1 kg", "Pyaaz 2 kg",
                                  "Dahi", "Haldi", "Bread"],
-                   "fields": [("from", "From", "Mom")]},
+                   "fields": []},
         },
         {
             "file": ("whiteboard.png", "image/png", whiteboard_image([
@@ -196,7 +196,7 @@ def demo_items(now: datetime) -> list[dict]:
                    "bullets": ["Activation metric at 38%, target 50%", "Weekly active teams up 12% week over week",
                                "Churn metric flat at 3.1%", "North-star metric: docs shared per team",
                                "Priya to ship the dashboard by Friday"],
-                   "fields": [("meeting", "Meeting", "Q4 Metrics Review"), ("owner", "Action owner", "Priya")]},
+                   "fields": []},
         },
         {
             "file": ("indigo_eticket.pdf", "application/pdf", flight_ticket_pdf(
@@ -205,11 +205,10 @@ def demo_items(now: datetime) -> list[dict]:
             "ex": {"doc_type": "flight_ticket", "title": "IndiGo 6E-512 BLR → DEL e-ticket",
                    "summary": "IndiGo flight 6E-512 from Bengaluru to New Delhi.",
                    "tags": ["flight", "indigo", "travel", "delhi"], "event_date": dep,
-                   "ref_ids": {"pnr": "X7K2LM", "flight_number": "6E-512"},
-                   "fields": [("airline", "Airline", "IndiGo"), ("flight_number", "Flight", "6E-512"),
-                              ("from", "From", "Bengaluru (BLR)"), ("to", "To", "New Delhi (DEL)"),
-                              ("date", "Date", dep.strftime("%a, %d %b %Y")), ("departure_time", "Departure", "06:10"),
-                              ("pnr", "PNR", "X7K2LM"), ("passenger", "Passenger", "Rahul Sharma")]},
+                   "ref_ids": {"pnr": "X7K2LM", "flight": "6E-512"},
+                   "fields": [("flight", "Flight", "6E-512"), ("route", "Route", "BLR → DEL"),
+                              ("departure", "Departure", dep.strftime("%a, %d %b %Y, %H:%M")),
+                              ("pnr", "PNR", "X7K2LM")]},
         },
         {
             "file": ("boarding_pass.png", "image/png", boarding_pass_image(
@@ -218,11 +217,10 @@ def demo_items(now: datetime) -> list[dict]:
             "ex": {"doc_type": "boarding_pass", "title": "Boarding pass – 6E-512 BLR → DEL, seat 14C",
                    "summary": "IndiGo boarding pass for flight 6E-512, seat 14C, gate 22.",
                    "tags": ["boarding pass", "flight", "indigo", "travel"], "event_date": dep,
-                   "ref_ids": {"pnr": "X7K2LM", "flight_number": "6E-512"},
-                   "fields": [("airline", "Airline", "IndiGo"), ("flight_number", "Flight", "6E-512"),
-                              ("from", "From", "BLR"), ("to", "To", "DEL"), ("seat", "Seat", "14C"),
-                              ("gate", "Gate", "22"), ("boarding_time", "Boarding", (dep - timedelta(minutes=40)).strftime("%H:%M")),
-                              ("departure_time", "Departure", "06:10"), ("pnr", "PNR", "X7K2LM")]},
+                   "ref_ids": {"pnr": "X7K2LM", "flight": "6E-512"},
+                   "fields": [("flight", "Flight", "6E-512"), ("seat", "Seat", "14C"), ("gate", "Gate", "22"),
+                              ("boarding", "Boarding", (dep - timedelta(minutes=40)).strftime("%H:%M")),
+                              ("pnr", "PNR", "X7K2LM")]},
         },
         {
             "text": "Home WiFi\nNetwork: Sharma_Home_5G\nUsername: admin\nPassword: Monsoon@2026",

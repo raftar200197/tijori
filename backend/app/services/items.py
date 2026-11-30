@@ -120,14 +120,15 @@ def ref_keys(item: dict) -> set[str]:
     keys = set()
     refs = dict(item.get("ref_ids") or {})
     for f in item.get("fields") or []:
-        if f["key"] in ("pnr", "flight_number", "booking_id", "pnr_number", "booking_reference"):
+        if f["key"] in ("pnr", "flight", "flight_number", "booking_id", "pnr_number", "booking_reference"):
             refs.setdefault(f["key"], f["value"])
     for k in ("pnr", "pnr_number", "booking_reference"):
         if refs.get(k):
             keys.add("pnr:" + _norm(refs[k]))
-    if refs.get("flight_number"):
+    flight = refs.get("flight") or refs.get("flight_number")
+    if flight:
         d = item.get("event_date")
-        keys.add("flight:" + _norm(refs["flight_number"]) + ":" + (d.date().isoformat() if d else ""))
+        keys.add("flight:" + _norm(flight) + ":" + (d.date().isoformat() if d else ""))
     return keys
 
 
