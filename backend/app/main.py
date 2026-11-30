@@ -31,12 +31,28 @@ async def ensure_indexes() -> None:
         log.exception("Index setup failed")
 
 
+async def seed_if_empty() -> None:
+    from app.db import get_db
+    from app.seed import seed
+
+    s = get_settings()
+    db = get_db()
+    try:
+        if await db.items.count_documents({"user_id": s.demo_user_id}, limit=1) == 0:
+            ids = await seed(db, s.demo_user_id, reset=False)
+            log.info("Seeded %d demo items", len(ids))
+    except Exception:
+        log.exception("Demo seeding failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
     task = None
     if s.mongodb_uri:
         await ensure_indexes()
+        if s.seed_on_startup:
+            await seed_if_empty()
         if s.worker_enabled and not s.inline_worker:
             task = asyncio.create_task(worker_loop())
     else:

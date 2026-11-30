@@ -1,8 +1,14 @@
+// Browser → backend URL (baked in at build time).
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Server-side rendering → backend URL. In Docker Compose this is the internal
+// service address (http://backend:8000); elsewhere it equals API_URL.
+const SERVER_API_URL = process.env.INTERNAL_API_URL ?? API_URL;
+
+export const dynamic = "force-dynamic";
 
 async function getHealth(): Promise<string> {
   try {
-    const res = await fetch(`${API_URL}/api/health`, { cache: "no-store" });
+    const res = await fetch(`${SERVER_API_URL}/api/health`, { cache: "no-store" });
     const data = (await res.json()) as { status: string };
     return data.status;
   } catch {

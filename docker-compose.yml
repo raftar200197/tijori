@@ -1,0 +1,59 @@
+# Tijori: `docker compose up` on a fresh clone.
+#   Frontend → http://localhost:3000    Backend → http://localhost:8000 (docs at /docs)
+# Works with no keys (local MongoDB, local file storage, demo data, keyword search).
+# For AI features, copy backend/.env.example to backend/.env and add GEMINI_API_KEY
+# (reading uploads) and SARVAM_API_KEY (voice). See README.md.
+
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      # Compose always uses its own MongoDB and local URLs, even if backend/.env points elsewhere.
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB: tijori
+      VECTOR_SEARCH_ENABLED: "false"   # Atlas-only feature; keyword search is used locally
+      PUBLIC_BASE_URL: http://localhost:8000
+      CORS_ORIGINS: http://localhost:3000
+      LOCAL_STORAGE_DIR: /data/files
+      SEED_ON_STARTUP: "true"
+      WORKER_MODE: loop
+    ports:
+      - "8000:8000"
+    volumes:
+      - files:/data/files
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000   # what the browser calls
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://backend:8000          # what server-side rendering calls
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
+  files:

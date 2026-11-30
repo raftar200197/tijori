@@ -2,12 +2,43 @@
 
 Voice-first personal memory vault. *Dump anything. Find everything by asking.*
 
-Monorepo with two independently deployed Vercel projects:
+## Quick start (Docker)
 
-| Folder      | Stack                        | Vercel project      | Workflow                                  |
-|-------------|------------------------------|---------------------|-------------------------------------------|
-| `frontend/` | Next.js 15 (App Router, TS)  | `tijori-frontend`   | `.github/workflows/deploy-frontend.yml`   |
-| `backend/`  | FastAPI (Vercel Python)      | `tijori-backend`    | `.github/workflows/deploy-backend.yml`    |
+```bash
+git clone https://github.com/raftar200197/tijori.git
+cd tijori
+docker compose up --build
+```
+
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000 (interactive docs at http://localhost:8000/docs)
+
+No keys needed: Compose runs MongoDB locally, stores files in a Docker volume and loads the demo
+vault (movie tickets, PAN card, grocery list, whiteboard, flight ticket + boarding pass, WiFi, and 10
+unrelated items). Try it:
+
+```bash
+curl -X POST localhost:8000/api/query -H 'content-type: application/json' \
+     -d '{"text":"Kal ki flight ka boarding pass"}'
+```
+
+**Optional AI keys.** `cp backend/.env.example backend/.env` and fill in:
+
+| Key | Enables | Get it |
+|---|---|---|
+| `GEMINI_API_KEY` | Reading uploaded images/PDFs; understanding unusual queries | https://aistudio.google.com/apikey (free) |
+| `SARVAM_API_KEY` | Speech-to-text and text-to-speech | https://dashboard.sarvam.ai (free credits) |
+
+Then `docker compose up --build` again. Locally, search uses keyword matching; the hosted version
+adds semantic search with MongoDB Atlas vector search. Reset data: `docker compose down -v`.
+
+API reference for frontend work: `docs/Tijori.postman_collection.json` (import into Postman) and
+`backend/README.md`.
+
+| Folder      | Stack                        | Deploy |
+|-------------|------------------------------|--------|
+| `frontend/` | Next.js 15 (App Router, TS)  | Vercel project `tijori-frontend`, `.github/workflows/deploy-frontend.yml` |
+| `backend/`  | FastAPI, MongoDB, R2, Gemini, Sarvam | Vercel project `tijori-backend`, `.github/workflows/deploy-backend.yml` |
 
 Each workflow only runs when files in its own folder change:
 - **PR** → preview deployment
@@ -19,8 +50,9 @@ Each workflow only runs when files in its own folder change:
 ```bash
 # backend → http://localhost:8000
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+cp .env.example .env   # set MONGODB_URI (Atlas or any MongoDB)
 uvicorn app.main:app --reload --port 8000
 
 # frontend → http://localhost:3000

@@ -1,0 +1,13 @@
+# Secrets are passed at runtime (docker compose env_file), never baked into the image.
+.env
+.env.*
+.venv/
+.vercel/
+data/
+tests/
+scripts/
+api/
+.pytest_cache/
+__pycache__/
+*.pyc
+README.md

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     # Required header X-Admin-Key for /api/dev/*. Empty: dev endpoints work locally, refused on Vercel.
     admin_key: str = ""
     rate_limit_enabled: bool = True
+    # Load the demo vault on startup when it is empty (used by docker compose).
+    seed_on_startup: bool = False
 
     # MongoDB Atlas
     mongodb_uri: str = ""
