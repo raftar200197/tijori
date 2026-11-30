@@ -1,6 +1,7 @@
 """Recognition keyterms from the user's own vault (brands, places, names) to bias speech-to-text."""
 
 import logging
+import re
 
 log = logging.getLogger(__name__)
 
@@ -17,10 +18,12 @@ def keyterms_from_items(items: list[dict], limit: int = 50) -> list[str]:
     def add(v) -> None:
         if not isinstance(v, str):
             return
-        v = v.strip()
-        if v and len(v) <= MAX_LEN and v.lower() not in seen:
-            seen.add(v.lower())
-            out.append(v)
+        # Sarvam rejects a keyterm containing "," or ";": "PVR: Nexus, Koramangala" -> two terms.
+        for part in re.split(r"[,;]", v):
+            part = part.strip()
+            if part and len(part) <= MAX_LEN and part.lower() not in seen:
+                seen.add(part.lower())
+                out.append(part)
 
     for it in items:
         for f in it.get("fields") or []:

@@ -2,10 +2,13 @@
 
 import base64
 import json
+import logging
 
 import httpx
 
 from app.config import get_settings
+
+log = logging.getLogger(__name__)
 
 BASE = "https://api.sarvam.ai"
 TTS_LANGS = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
@@ -34,11 +37,17 @@ async def transcribe(audio: bytes, filename: str, content_type: str, language_hi
         "mode": s.sarvam_stt_mode,
         "language_code": language_hint or "unknown",
     }
-    if keyterms:
-        data["keyterms"] = json.dumps(keyterms, ensure_ascii=False)
+    terms = [t for t in (keyterms or []) if t and "," not in t and ";" not in t]
+    if terms:
+        data["keyterms"] = json.dumps(terms, ensure_ascii=False)
     files = {"file": (filename or "audio.webm", audio, content_type or "application/octet-stream")}
     async with httpx.AsyncClient(timeout=45) as client:
         r = await client.post(f"{BASE}/speech-to-text", headers=_headers(), data=data, files=files)
+        if r.status_code == 400 and "keyterms" in data:
+            # Keyterms are only hints: if Sarvam rejects them, transcribe without them.
+            log.warning("Sarvam rejected keyterms, retrying without: %s", r.text[:200])
+            data.pop("keyterms")
+            r = await client.post(f"{BASE}/speech-to-text", headers=_headers(), data=data, files=files)
     if r.status_code >= 400:
         raise SarvamError(f"Sarvam STT {r.status_code}: {r.text[:300]}")
     out = r.json()
