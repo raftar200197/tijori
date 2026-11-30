@@ -13,7 +13,7 @@ def test_keyterms_from_items():
               {"key": "pan", "value": "ABCPS1234K", "sensitive": True}]},
              {"title": "ENE Repeat movie ticket", "fields": [{"key": "theatre", "value": "PVR: Nexus, Koramangala"}]}]
     terms = keyterms_from_items(items)
-    assert "The Whole Truth" in terms and "PVR: Nexus, Koramangala" in terms and "ABCPS1234K" not in terms
+    assert "The Whole Truth" in terms and "PVR: Nexus" in terms and "Koramangala" in terms and "ABCPS1234K" not in terms
 
 
 def test_keyterms_empty_vault():
@@ -76,3 +76,19 @@ def test_speak_falls_back_on_400(monkeypatch):
     assert calls[0][1]["json"]["model"] == "bulbul:v4-flash"
     assert calls[0][1]["json"]["speaker"] == "kabir_hi_conversational"
     assert calls[1][1]["json"]["model"] == "bulbul:v3" and calls[1][1]["json"]["speaker"] == "shubh"
+
+
+def test_keyterms_split_on_commas_and_semicolons():
+    items = [{"title": "x", "fields": [{"key": "theatre", "value": "PVR: Nexus, Koramangala"},
+                                       {"key": "brand", "value": "Amul; Nestle"}]}]
+    terms = keyterms_from_items(items)
+    assert "PVR: Nexus" in terms and "Koramangala" in terms and "Amul" in terms and "Nestle" in terms
+    assert not any("," in t or ";" in t for t in terms)
+
+
+def test_transcribe_retries_without_keyterms_on_400(monkeypatch):
+    calls = _patch(monkeypatch, [FakeResp(400, {"error": "bad keyterms"}),
+                                 FakeResp(200, {"transcript": "namaste", "language_code": "hi-IN"})])
+    out = asyncio.run(sarvam.transcribe(b"x", "a.webm", "audio/webm", None, ["DoorDash", "a, b"]))
+    assert out["transcript"] == "namaste" and len(calls) == 2
+    assert "keyterms" not in calls[1][1]["data"]
