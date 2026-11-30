@@ -11,6 +11,7 @@ DOC_TYPES: dict[str, str] = {
     "pan_card": "PAN card",
     "aadhaar_card": "Aadhaar card",
     "id_card": "ID card",
+    "vehicle_rc": "RC (registration certificate)",
     "resume": "resume",
     "job_posting": "job post",
     "grocery_list": "grocery list",

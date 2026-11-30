@@ -8,6 +8,7 @@ plus up to +10 for named entities found in the item, and −15 for an item
 superseded by another candidate of the requested type (boarding pass > ticket).
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -99,6 +100,8 @@ def type_component(item: dict, u: Understanding) -> float:
 def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float], tz) -> list[Scored]:
     q_tokens = tokenize(u.search_text) or tokenize(u.text)
     ents = [e.lower() for e in u.entities]
+    # Name-like words only (Latin script, 3+ letters): Indic-script tokens here are mostly function words.
+    name_ents = [e for e in ents if re.fullmatch(r"[a-z][a-z0-9'&.-]{2,}", e)]
     sems: dict[str, float] = {}
     for it in items:
         sems[it["id"]] = max(vector_abs(vec_scores.get(it["id"])), lexical_score(q_tokens, it))
@@ -129,6 +132,12 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
         hay = set(tokenize(item_haystack(it)))
         ent_hits = [e for e in ents if _tok_match(e, hay)]
         score += min(10, 5 * len(ent_hits))
+        date_ok = has_date and date_component(it, u, tz) == 1.0
+        if has_date and not date_ok:
+            score = min(score, 45)  # the query names a date this item doesn't have
+        if name_ents and not any(_tok_match(e, hay) for e in name_ents) and not date_ok \
+                and vector_abs(vec_scores.get(it["id"])) < 0.5:
+            score -= 30  # names something ("geyser", "Swiggy") this item never mentions
         for f in it.get("fields") or []:
             if not f.get("sensitive") and q_tokens and set(tokenize(str(f.get("value", "")))) & set(q_tokens):
                 matched.append(f.get("key"))

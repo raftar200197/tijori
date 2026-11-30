@@ -14,7 +14,10 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"\bflight|\bplane\b|\bairline|\bindigo\b|\bvistara\b|air\s*india|ಫ್ಲೈಟ್|ఫ్లైట్|फ्लाइट", ["flight_ticket", "boarding_pass"]),
     (r"\btrains?\b.*\b(options?|fares?|schedules?|timings?|search|kiraya)\b|\b(options?|fares?|schedules?|timings?)\b.*\btrains?\b",
      ["train_search"]),
-    (r"\btrain\b|\birctc\b|\brailway|ರೈಲು|రైలు|ट्रेन", ["train_ticket"]),
+    (r"\btrains?\b.*\b(tickets?|tkts?|pnr|booking|booked)\b|\b(tickets?|tkts?|pnr)\b.*\btrains?\b|\birctc\b",
+     ["train_ticket"]),
+    (r"^(?!.*\b(tickets?|tkts?|pnr|booking|booked)\b).*(\btrains?\b|\brailway|ರೈಲು|రైలు|ट्रेन)",
+     ["train_search", "train_ticket"]),
     (r"\bbus\b", ["bus_ticket"]),
     (r"\bmovie|\bfilm\b|\bcinema|\bpvr\b|\binox\b|\bpicture\b|ಸಿನಿಮಾ|సినిమా|फिल्म|मूवी", ["movie_ticket"]),
     (r"\bjobs?\b|hiring|opening|vacanc|naukri|\bjd\b|नौकरी", ["job_posting"]),
@@ -23,6 +26,9 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"aadha+r|aadhar|आधार", ["aadhaar_card"]),
     (r"grocer|sabzi|sabji|kirana|\bsaa?maa?n\b|ration|किराना|सब्ज़ी|सब्जी", ["grocery_list", "shopping_list"]),
     (r"white\s*board|meeting\s*notes?", ["whiteboard", "meeting_notes"]),
+    (r"\bnotes?\b", ["note"]),
+    (r"website|\bportfolio\b|\bsite\b", ["website"]),
+    (r"\brc\b|registration\s+certificate", ["vehicle_rc"]),
     (r"wi-?fi|\brouter\b|वाईफाई", ["wifi"]),
     (r"password|पासवर्ड", ["wifi", "credentials"]),
     (r"prescription|\bdawa|\bdawai|medicine", ["prescription"]),
@@ -33,6 +39,11 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"warranty", ["warranty"]),
     (r"recipe", ["recipe"]),
     (r"coupon|promo\s*code|discount|\boffers?\b|\bsale\b|\bdeal\b|black\s*friday|% ?off\b", ["offer"]),
+]
+
+# Applied only when no specific rule matched ("show the QR code for my ticket").
+GENERIC_RULES: list[tuple[str, list[str]]] = [
+    (r"\btickets?\b|\btkts?\b", ["movie_ticket", "event_ticket", "flight_ticket", "train_ticket", "bus_ticket"]),
 ]
 
 WEEKDAYS: dict[str, int] = {
@@ -52,7 +63,8 @@ STOPWORDS = set(
     kya hai ka ki ke ko se mein me mera meri mere hum humara dikhao dikha batao bata tha thi the ne bola boli kaha
     wala wali wale aur ya bhi koi kuch hain ho raha rahi woh wo yeh ye is iss us
     yenu enu nanna thorisu torisu ide illa naa enti chupinchu choopinchu undi ledu
-    ticket tickets notes note number details detail
+    ticket tickets tkt tkts notes note number details detail there should would could will need want share give
+    bring up send tell please supposed also all any
     """.split()
 )
 DATE_WORDS = set(WEEKDAYS) | {
@@ -113,11 +125,14 @@ def detect_language(text: str) -> str:
 def detect_doc_types(text: str) -> list[str]:
     t = (text or "").lower()
     out: list[str] = []
-    for pattern, types in TYPE_RULES:
-        if re.search(pattern, t):
-            for ty in types:
-                if ty not in out:
-                    out.append(ty)
+    for rules in (TYPE_RULES, GENERIC_RULES):
+        for pattern, types in rules:
+            if re.search(pattern, t):
+                for ty in types:
+                    if ty not in out:
+                        out.append(ty)
+        if out:
+            break
     return out
 
 
@@ -149,6 +164,32 @@ def resolve_dates(text: str, today: date) -> tuple[date | None, date | None]:
             if last_week:
                 d -= timedelta(days=7)
             return d, d
+
+    # Week / month phrases ("last wk", "a couple of wks back", "2 weeks ago", "this month").
+    wk = r"(?:weeks?|wks?|hafte|hafta)"
+    if re.search(rf"\b(last|previous|pichle|pichla|pichhle)\s+{wk}\b", t):
+        start = today - timedelta(days=today.weekday() + 7)
+        return start, start + timedelta(days=6)
+    if re.search(rf"\b(this|is)\s+{wk}\b", t):
+        start = today - timedelta(days=today.weekday())
+        return start, start + timedelta(days=6)
+    if re.search(rf"\b(next|agle|agla)\s+{wk}\b", t):
+        start = today - timedelta(days=today.weekday()) + timedelta(days=7)
+        return start, start + timedelta(days=6)
+    if re.search(rf"\b(couple|few|kuch)\s+(of\s+)?{wk}\s+(back|ago|pehle)\b", t):
+        return today - timedelta(days=28), today - timedelta(days=3)
+    m = re.search(rf"\b(\d+|one|two|three|four)\s+{wk}\s+(back|ago|pehle)\b", t)
+    if m:
+        n = {"one": 1, "two": 2, "three": 3, "four": 4}.get(m.group(1)) or int(m.group(1))
+        mid = today - timedelta(days=7 * n)
+        return mid - timedelta(days=4), mid + timedelta(days=4)
+    if re.search(r"\b(few|couple\s+of|kuch)\s+days?\s+(back|ago|pehle)\b", t):
+        return today - timedelta(days=7), today - timedelta(days=1)
+    if re.search(r"\b(this|is)\s+month\b", t):
+        return today.replace(day=1), today
+    if re.search(r"\b(last|previous|pichle)\s+month\b", t):
+        end = today.replace(day=1) - timedelta(days=1)
+        return end.replace(day=1), end
 
     if {"today", "aaj", "tonight", "ivala", "ivaala", "eeroju"} & set(toks):
         return today, today

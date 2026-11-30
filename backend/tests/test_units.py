@@ -114,3 +114,14 @@ def test_link_facts():
     from app.services.worker import link_facts
     f = link_facts("https://in.bookmyshow.com/booking-details?bookingID=TEAGFTB&transactionID=5291474857")
     assert "in.bookmyshow.com" in f and "bookingID=TEAGFTB" in f
+
+
+def test_relative_week_and_month_phrases():
+    mon = date(2026, 11, 30)
+    assert resolve_dates("Show last wk's movie tkts", mon) == (date(2026, 11, 23), date(2026, 11, 29))
+    assert resolve_dates("UC bill of last week", mon) == (date(2026, 11, 23), date(2026, 11, 29))
+    assert resolve_dates("plumber's bill we repaired a couple of wks back", mon) == (date(2026, 11, 2), date(2026, 11, 27))
+    assert resolve_dates("2 weeks ago", mon) == (date(2026, 11, 12), date(2026, 11, 20))
+    assert resolve_dates("this month", mon) == (date(2026, 11, 1), mon)
+    assert resolve_dates("last month", mon) == (date(2026, 10, 1), date(2026, 10, 31))
+    assert resolve_dates("last saturday", mon) == (date(2026, 11, 28), date(2026, 11, 28))

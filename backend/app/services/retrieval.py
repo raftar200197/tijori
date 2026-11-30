@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.services import answers
 from app.services.items import new_id, scoring_view, serialize, utcnow
 from app.services.scoring import Scored, pick_band, score_items
-from app.services.understanding import Understanding, understand_rules
+from app.services.understanding import Understanding, tokenize, understand_rules
 
 log = logging.getLogger(__name__)
 MAX_ITEMS_SCANNED = 500
@@ -94,24 +94,31 @@ async def low_reason(db, user_id: str, u: Understanding) -> str:
     return "still_processing" if processing else "no_match"
 
 
-async def make_answer(text: str, u: Understanding, band: str, results: list[dict], reason: str | None) -> tuple[str, str]:
+async def make_answer(text: str, u: Understanding, band: str, results: list[dict], reason: str | None,
+                      candidates: list[dict] | None = None) -> tuple[str, str, list[int] | None]:
+    """Returns (answer, speakable, relevant). `relevant` = indices into `candidates` that Gemini judged to truly
+    match the request (None when Gemini wasn't used)."""
     tz = get_settings().tz
     asked = u.doc_types[0] if u.doc_types else None
     draft = answers.template_answer(band, u.language, results, reason, asked, tz)
-    answer = draft
+    answer, relevant = draft, None
+    cands = candidates if candidates is not None else results
     if get_settings().answer_with_llm and gemini.available():
         try:
             g = await gemini.compose_answer(query=text, language=u.language, band=band, reason=reason,
-                                            items=results, draft=draft)
+                                            items=cands, draft=draft)
             cand = answers.limit_words(str(g.get("answer_text") or "").strip())
-            if cand and answers.safe_speakable(cand, results):
+            if cand and answers.safe_speakable(cand, cands):
                 answer = cand
+                rel = g.get("relevant")
+                if isinstance(rel, list) and cands:
+                    relevant = [i for i in rel if isinstance(i, int) and 0 <= i < len(cands)]
         except gemini.GeminiUnavailable:
             pass
-    speak = answers.safe_speakable(answer, results) or answers.safe_speakable(draft, results)
-    if not speak and results:
-        speak = answers.T["high_sensitive"][answers.lang_key(u.language)].format(x=results[0].get("title"))
-    return answer, speak
+    speak = answers.safe_speakable(answer, cands) or answers.safe_speakable(draft, cands)
+    if not speak and cands:
+        speak = answers.T["high_sensitive"][answers.lang_key(u.language)].format(x=cands[0].get("title"))
+    return answer, speak, relevant
 
 
 def result_payload(scored: list[Scored]) -> list[dict]:
@@ -128,9 +135,32 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
         vec = await vector_scores(db, user_id, u.search_text or text)
         scored = score_items(items, u, vec, get_settings().tz)
     band, shown = pick_band(scored)
+    if band == "low" and u.doc_types and scored:
+        # No item of the asked type, but the fact may live inside another document
+        # ("my PAN number" → the tax challan's `pan` field).
+        q_toks = set(tokenize(text))
+        holders = [it for it in items if q_toks & {f.get("key") for f in it.get("fields") or []}
+                   and it.get("doc_type") not in u.doc_types]
+        if holders and not await db.items.count_documents(
+                {"user_id": user_id, "status": "ready", "doc_type": {"$in": u.doc_types}}, limit=1):
+            keys = sorted(q_toks & {f.get("key") for it in holders for f in it.get("fields") or []})
+            u2 = Understanding(text=u.text, language=u.language, search_text=" ".join(keys), entities=keys)
+            band, shown = pick_band(score_items(holders, u2, {}, get_settings().tz))
     reason = await low_reason(db, user_id, u) if band == "low" else None
-    shown_items = [s.item for s in shown]
-    answer_text, speakable = await make_answer(text, u, band, shown_items, reason)
+    # Gemini checks the candidates it is about to describe: up to 3 close ones, so it can narrow a
+    # "which one?" to the item actually named, or reject a look-alike ("geyser bill" vs a shower invoice).
+    cands = shown
+    if band != "low":
+        top = scored[0].score
+        cands = [x for x in scored[:3] if x.score >= max(50, top - 30)] if band == "medium" else shown
+    answer_text, speakable, relevant = await make_answer(text, u, band, [x.item for x in shown], reason,
+                                                         [x.item for x in cands])
+    if relevant is not None and band != "low":
+        if not relevant:
+            band, shown, reason = "low", [], "no_match"
+        else:
+            shown = [cands[i] for i in relevant]
+            band = "high" if len(shown) == 1 else "medium"
 
     query_id = new_id("qry")
     now = utcnow()

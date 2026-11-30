@@ -198,13 +198,24 @@ async def understand_query(text: str, now: datetime, language_hint: str | None) 
 
 
 ANSWER_PROMPT = """Write the reply of a voice assistant that just searched the user's personal vault.
-User asked: "{q}"   Language to reply in: {lang} (for hi-IN use romanized Hinglish like the user).
+Today: {today}. User asked: "{q}"   Language to reply in: {lang} (for hi-IN use romanized Hinglish like the user).
 Result band: {band} (high = showing one item; medium = ask the user to choose; low = nothing shown, reason: {reason}).
-Items (sensitive values removed): {items}
+Items (numbered from 0; sensitive values hidden): {items}
 Draft reply: "{draft}"
 
-Return JSON {{"answer_text": "...", "speakable_text": "..."}}.
-Rules: each at most 15 words; natural and friendly; for medium, name the options so the user can pick by voice;
+Items are numbered from 0. Decide which items TRULY match what the user asked (right kind of thing, right
+subject, right date if one is asked). A bill for one thing is not a bill for something else the user names; a
+ticket for one movie or event is not a ticket for another. Keep an item if it plausibly is what they mean.
+
+Return JSON {{"relevant": [indices of matching items, best first], "answer_text": "...", "speakable_text": "..."}}.
+If none match, relevant = [] and the answer says it isn't saved (you may mention the closest item in a few words).
+If the user's words fit several items equally, keep ALL of them and ask which one, naming each; never pick one
+by guessing. If they ask for something the items don't contain (a QR code, a photo, a field that isn't
+listed), say it isn't saved and offer what is (e.g. the ticket link) — never claim to show it.
+Rules: each at most 15 words; natural and friendly;
+if the user asked for a specific fact (number, code, ID, link, date, time, place, amount, status), state its
+value from the items (a link may be the whole answer); compare dates with Today (e.g. an offer that ended);
+a field shown as [hidden] exists but is sensitive: say it is on screen, never its value;
 NEVER include passwords, PINs, PAN, Aadhaar or other sensitive values; speakable_text is read aloud.
 """
 
@@ -213,7 +224,7 @@ def _public_view(item: dict) -> dict:
     return {
         "doc_type": item.get("doc_type"), "title": item.get("title"), "summary": item.get("summary"),
         "event_date": str(item.get("event_date") or ""),
-        "fields": {f["key"]: f["value"] for f in item.get("fields") or [] if not f.get("sensitive")},
+        "fields": {f["key"]: ("[hidden]" if f.get("sensitive") else f["value"]) for f in item.get("fields") or []},
         "checklist": [c["text"] for c in item.get("checklist") or []] or None,
     }
 
@@ -221,7 +232,7 @@ def _public_view(item: dict) -> dict:
 async def compose_answer(*, query: str, language: str, band: str, reason: str | None, items: list[dict],
                          draft: str) -> dict:
     prompt = ANSWER_PROMPT.format(
-        q=query.replace('"', "'"), lang=language, band=band, reason=reason or "-", draft=draft,
+        today=datetime.now(get_settings().tz).strftime("%a, %d %b %Y"), q=query.replace('"', "'"), lang=language, band=band, reason=reason or "-", draft=draft,
         items=json.dumps([_public_view(i) for i in items], ensure_ascii=False, default=str)[:4000],
     )
     return await _generate_json([prompt], temperature=0.4, fast=True, timeout=get_settings().gemini_query_timeout)
