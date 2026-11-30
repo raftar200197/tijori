@@ -147,3 +147,22 @@ def test_weekend_choice_ignores_undated_tickets():
     band, shown = pick_band(score_items(views, u, {}, TZ))
     assert band == "medium" and [s.item["id"] for s in shown] != [] and "itm_undated" not in [s.item["id"] for s in shown]
     assert len(shown) == 2
+
+
+def test_named_item_beats_guessed_type_and_date():
+    """'Last week Whole Truth code pampinchanu kada …': the coupon has no date and isn't a bill, but it is
+    the only item carrying the name the user said; an invoice dated last week must not win."""
+    from datetime import timedelta
+    views = seed_views()
+    views.append({"id": "itm_wt", "doc_type": "offer", "title": "Discount offer from The Whole Truth with code JUSTFORLOVE",
+                  "summary": "Coupon code for the next purchase.", "tags": ["coupon", "discount"], "event_date": None,
+                  "created_at": NOW, "context": None, "source": "whatsapp",
+                  "fields": [{"key": "brand", "label": "Brand", "value": "The Whole Truth", "sensitive": False},
+                             {"key": "coupon_code", "label": "Coupon code", "value": "JUSTFORLOVE", "sensitive": False}],
+                  "checklist": None, "bullets": None, "superseded_by": None})
+    views.append({"id": "itm_inv", "doc_type": "invoice", "title": "Ram Hardware invoice", "summary": "", "tags": ["invoice"],
+                  "event_date": NOW - timedelta(days=5), "context": None, "source": "whatsapp", "fields": [],
+                  "checklist": None, "bullets": None, "superseded_by": None})
+    u = understand_rules("Last week Whole Truth code pampinchanu kada, aa Whole Truth edo adi chudagala okasari", NOW)
+    band, shown = pick_band(score_items(views, u, {}, TZ))
+    assert band == "high" and shown[0].item["id"] == "itm_wt"

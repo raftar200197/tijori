@@ -25,6 +25,7 @@ class Scored:
     score: int
     matched_fields: list[str] = field(default_factory=list)
     type_c: float = 0.0
+    name_hit: bool = False
 
 
 def item_haystack(item: dict) -> str:
@@ -90,6 +91,12 @@ def date_component(item: dict, u: Understanding, tz) -> float:
     return 0.3 if gap <= 1 else 0.0
 
 
+def saved_in_range(item: dict, u: Understanding, tz) -> bool:
+    """'The code I got last week': the date can be when the item was saved, not a date printed on it."""
+    d = _local_date(item.get("created_at"), tz)
+    return d is not None and u.date_from <= d <= u.date_to
+
+
 def type_component(item: dict, u: Understanding) -> float:
     dt = item.get("doc_type")
     if not u.doc_types or dt not in u.doc_types:
@@ -112,28 +119,44 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
     best_sem = best_sem or 1.0
     weights = w_sem + (W_TYPE if has_type else 0) + (W_DATE if has_date else 0)
 
+    # Names the user said ("Whole Truth", "Ram Hardware") are the strongest signal in a personal vault:
+    # a multi-word name found as a phrase, or 2+ distinct name words, outranks a guessed type or a loose date.
+    phrases = [e for e in ents if " " in e.strip()]
+
+    def name_strength(it: dict, hay: set[str], text: str) -> bool:
+        if any(p in text for p in phrases):
+            return True
+        return len({e for e in name_ents if _tok_match(e, hay)}) >= 2
+
     out: list[Scored] = []
     for it in items:
         sem = 0.5 * sems[it["id"]] + 0.5 * (sems[it["id"]] / best_sem)
-        total = w_sem * sem
+        hay_text = item_haystack(it).lower()
+        hay = set(tokenize(hay_text))
+        name_hit = name_strength(it, hay, hay_text)
+        date_ok = has_date and (date_component(it, u, tz) == 1.0 or saved_in_range(it, u, tz))
+        total, weights_i = w_sem * sem, weights
         matched: list[str] = []
         tc = 0.0
         if has_type:
             tc = type_component(it, u)
+            if name_hit:
+                tc = max(tc, 0.85)  # the named item is what they want, whatever type was guessed
             total += W_TYPE * tc
             if tc:
                 matched.append("doc_type")
         if has_date:
-            dc = date_component(it, u, tz)
-            total += W_DATE * dc
-            if dc == 1.0:
-                matched.append("event_date")
-        score = 100 * total / weights
-        hay = set(tokenize(item_haystack(it)))
+            if name_hit and not date_ok:
+                weights_i -= W_DATE  # "the code they sent last week": the date is about sending, not the item
+            else:
+                dc = date_component(it, u, tz)
+                total += W_DATE * dc
+                if dc == 1.0:
+                    matched.append("event_date")
+        score = 100 * total / weights_i if weights_i else 0
         ent_hits = [e for e in ents if _tok_match(e, hay)]
         score += min(10, 5 * len(ent_hits))
-        date_ok = has_date and date_component(it, u, tz) == 1.0
-        if has_date and not date_ok:
+        if has_date and not date_ok and not name_hit:
             score = min(score, 45)  # the query names a date this item doesn't have
         if name_ents and not any(_tok_match(e, hay) for e in name_ents) and not date_ok \
                 and vector_abs(vec_scores.get(it["id"])) < 0.5:
@@ -141,7 +164,14 @@ def score_items(items: list[dict], u: Understanding, vec_scores: dict[str, float
         for f in it.get("fields") or []:
             if not f.get("sensitive") and q_tokens and set(tokenize(str(f.get("value", "")))) & set(q_tokens):
                 matched.append(f.get("key"))
-        out.append(Scored(item=it, score=score, matched_fields=matched, type_c=tc))
+        sc = Scored(item=it, score=score, matched_fields=matched, type_c=tc)
+        sc.name_hit = name_hit
+        out.append(sc)
+
+    if any(x.name_hit for x in out):
+        for x in out:
+            if not x.name_hit:
+                x.score -= 25  # another item carries the name the user said
 
     by_id = {s.item["id"]: s for s in out}
     for s in out:

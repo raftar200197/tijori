@@ -93,8 +93,110 @@ T = {
 }
 
 
+for _key, _by_lang in {
+ "high": {
+  "ta-IN": "இதோ உங்கள் {x}.",
+  "ml-IN": "ഇതാ നിങ്ങളുടെ {x}.",
+  "mr-IN": "हे घ्या तुमचं {x}.",
+  "bn-IN": "এই নিন আপনার {x}।",
+  "gu-IN": "આ રહ્યું તમારું {x}.",
+  "pa-IN": "ਆਹ ਲਓ ਤੁਹਾਡਾ {x}।"
+ },
+ "high_sensitive": {
+  "ta-IN": "உங்கள் {x} திரையில் உள்ளது.",
+  "ml-IN": "നിങ്ങളുടെ {x} സ്ക്രീനിൽ ഉണ്ട്.",
+  "mr-IN": "तुमचं {x} स्क्रीनवर आहे.",
+  "bn-IN": "আপনার {x} স্ক্রিনে আছে।",
+  "gu-IN": "તમારું {x} સ્ક્રીન પર છે.",
+  "pa-IN": "ਤੁਹਾਡਾ {x} ਸਕ੍ਰੀਨ 'ਤੇ ਹੈ।"
+ },
+ "list": {
+  "ta-IN": "பட்டியலில்: {x}.",
+  "ml-IN": "ലിസ്റ്റിൽ: {x}.",
+  "mr-IN": "यादीत: {x}.",
+  "bn-IN": "তালিকায় আছে: {x}।",
+  "gu-IN": "યાદીમાં: {x}.",
+  "pa-IN": "ਸੂਚੀ ਵਿੱਚ: {x}।"
+ },
+ "choose2": {
+  "ta-IN": "{a} அல்லது {b}?",
+  "ml-IN": "{a} അല്ലെങ്കിൽ {b}?",
+  "mr-IN": "{a} की {b}?",
+  "bn-IN": "{a} নাকি {b}?",
+  "gu-IN": "{a} કે {b}?",
+  "pa-IN": "{a} ਜਾਂ {b}?"
+ },
+ "choose1": {
+  "ta-IN": "இது {a} தானா?",
+  "ml-IN": "ഇത് {a} ആണോ?",
+  "mr-IN": "हे {a} आहे का?",
+  "bn-IN": "এটা কি {a}?",
+  "gu-IN": "શું આ {a} છે?",
+  "pa-IN": "ਕੀ ਇਹ {a} ਹੈ?"
+ },
+ "no_items_of_type": {
+  "ta-IN": "எந்த {x}-ம் சேமிக்கப்படவில்லை.",
+  "ml-IN": "ഒരു {x}-ഉം സേവ് ചെയ്തിട്ടില്ല.",
+  "mr-IN": "कोणतंही {x} सेव्ह केलेलं नाही.",
+  "bn-IN": "কোনো {x} সেভ করা নেই।",
+  "gu-IN": "કોઈ {x} સેવ કરેલું નથી.",
+  "pa-IN": "ਕੋਈ {x} ਸੇਵ ਨਹੀਂ ਹੈ।"
+ },
+ "no_match_typed": {
+  "ta-IN": "{x} உள்ளது, ஆனால் இந்த விவரங்கள் பொருந்தவில்லை.",
+  "ml-IN": "{x} ഉണ്ട്, പക്ഷേ ഈ വിവരങ്ങളുമായി ചേരുന്നില്ല.",
+  "mr-IN": "{x} आहे, पण हे तपशील जुळत नाहीत.",
+  "bn-IN": "{x} আছে, কিন্তু এই তথ্যের সাথে মিলছে না।",
+  "gu-IN": "{x} છે, પણ આ વિગતો મળતી નથી.",
+  "pa-IN": "{x} ਹੈ, ਪਰ ਇਹ ਵੇਰਵੇ ਨਹੀਂ ਮਿਲਦੇ।"
+ },
+ "no_match": {
+  "ta-IN": "எதுவும் பொருந்தவில்லை. வேறு விவரம் சொல்லுங்கள்.",
+  "ml-IN": "ഒന്നും ചേരുന്നില്ല. മറ്റ് വിവരങ്ങൾ പറയൂ.",
+  "mr-IN": "काहीच जुळलं नाही. आणखी तपशील सांगा.",
+  "bn-IN": "কিছুই মিলল না। আরেকটু বলুন।",
+  "gu-IN": "કંઈ મળ્યું નહીં. વધુ વિગત કહો.",
+  "pa-IN": "ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ। ਹੋਰ ਵੇਰਵਾ ਦੱਸੋ।"
+ },
+ "still_processing": {
+  "ta-IN": "பதிவேற்றம் இன்னும் செயலாக்கத்தில் உள்ளது. சிறிது நேரம் கழித்து கேளுங்கள்.",
+  "ml-IN": "അപ്‌ലോഡ് ഇപ്പോഴും പ്രോസസ്സ് ചെയ്യുന്നു. അൽപ്പം കഴിഞ്ഞ് ചോദിക്കൂ.",
+  "mr-IN": "अपलोड अजून प्रोसेस होत आहे. थोड्या वेळाने विचारा.",
+  "bn-IN": "আপলোড এখনও প্রসেস হচ্ছে। একটু পরে জিজ্ঞেস করুন।",
+  "gu-IN": "અપલોડ હજુ પ્રોસેસ થઈ રહ્યું છે. થોડી વાર પછી પૂછો.",
+  "pa-IN": "ਅਪਲੋਡ ਹਾਲੇ ਪ੍ਰੋਸੈਸ ਹੋ ਰਿਹਾ ਹੈ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਪੁੱਛੋ।"
+ },
+ "unclear_speech": {
+  "ta-IN": "மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்.",
+  "ml-IN": "ക്ഷമിക്കണം, മനസ്സിലായില്ല. വീണ്ടും പറയൂ.",
+  "mr-IN": "माफ करा, समजलं नाही. पुन्हा सांगा.",
+  "bn-IN": "দুঃখিত, বুঝতে পারিনি। আবার বলুন।",
+  "gu-IN": "માફ કરશો, સમજાયું નહીં. ફરી કહો.",
+  "pa-IN": "ਮਾਫ਼ ਕਰਨਾ, ਸਮਝ ਨਹੀਂ ਆਇਆ। ਦੁਬਾਰਾ ਦੱਸੋ।"
+ },
+ "next": {
+  "ta-IN": "இதுவா: {a}?",
+  "ml-IN": "ഇതാണോ: {a}?",
+  "mr-IN": "हे आहे का: {a}?",
+  "bn-IN": "এটা কি: {a}?",
+  "gu-IN": "શું આ છે: {a}?",
+  "pa-IN": "ਕੀ ਇਹ ਹੈ: {a}?"
+ }
+}.items():
+    T[_key].update(_by_lang)
+
+
 def lang_key(language: str | None) -> str:
     return language if language in T["high"] else "en-IN"
+
+
+def tmpl(key: str, lk: str) -> str:
+    """Template in the user's language; plural/sensitive variants fall back to the base wording."""
+    base = key.replace("_plural", "")
+    for k in (key, base):
+        if lk in T.get(k, {}):
+            return T[k][lk]
+    return T[key]["en-IN"]
 
 
 def limit_words(text: str, n: int = MAX_WORDS) -> str:
@@ -156,29 +258,29 @@ def template_answer(band: str, language: str, results: list[dict], reason: str |
         it = results[0]
         x = label(it.get("doc_type"))
         if it.get("checklist"):
-            return list_answer(T["list"][lk], [c["text"] for c in it["checklist"]])
+            return list_answer(tmpl("list", lk), [c["text"] for c in it["checklist"]])
         key = "high_sensitive" if has_sensitive(it) else "high"
         if x.endswith(("notes", "details")):
             key += "_plural"
-        return limit_words(T[key][lk].format(x=x))
+        return limit_words(tmpl(key, lk).format(x=x))
     if band == "medium":
         labels = [short_label(r, tz) for r in results]
         if len(set(labels)) < len(labels):  # e.g. ticket and boarding pass for one flight
             labels = [f"{lab} {label(r.get('doc_type'))}" for lab, r in zip(labels, results)]
         if len(labels) == 1:
-            return limit_words(T["choose1"][lk].format(a=labels[0]))
+            return limit_words(tmpl("choose1", lk).format(a=labels[0]))
         a = ", ".join(labels[:-1])
-        return limit_words(T["choose2"][lk].format(a=a, b=labels[-1]))
+        return limit_words(tmpl("choose2", lk).format(a=a, b=labels[-1]))
     reason = reason or "no_match"
     if reason == "no_items_of_type":
-        return limit_words(T["no_items_of_type"][lk].format(x=label(asked_type)))
+        return limit_words(tmpl("no_items_of_type", lk).format(x=label(asked_type)))
     if reason == "no_match" and asked_type:
-        return limit_words(T["no_match_typed"][lk].format(x=label(asked_type)))
-    return limit_words(T[reason][lk])
+        return limit_words(tmpl("no_match_typed", lk).format(x=label(asked_type)))
+    return limit_words(tmpl(reason, lk))
 
 
 def next_answer(language: str, item: dict, tz) -> str:
-    return limit_words(T["next"][lang_key(language)].format(a=short_label(item, tz)))
+    return limit_words(tmpl("next", lang_key(language)).format(a=short_label(item, tz)))
 
 
 def safe_speakable(answer: str, results: list[dict]) -> str:

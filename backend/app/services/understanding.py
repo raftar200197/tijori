@@ -44,6 +44,7 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
 # Applied only when no specific rule matched ("show the QR code for my ticket").
 GENERIC_RULES: list[tuple[str, list[str]]] = [
     (r"\btickets?\b|\btkts?\b", ["movie_ticket", "event_ticket", "flight_ticket", "train_ticket", "bus_ticket"]),
+    (r"\bcodes?\b", ["offer"]),
 ]
 
 WEEKDAYS: dict[str, int] = {
@@ -74,8 +75,13 @@ DATE_WORDS = set(WEEKDAYS) | {
 
 HINGLISH = {"kya", "hai", "ka", "ki", "ke", "mera", "meri", "mere", "dikhao", "batao", "ne", "tha", "thi",
             "kal", "aaj", "wala", "wali", "kahan", "mein", "nahi", "bola", "kaha", "kaun", "kab"}
-KANNADA_LATIN = {"yenu", "enu", "nanna", "thorisu", "torisu", "ide", "illa", "beku", "naale", "ninne"}
-TELUGU_LATIN = {"naa", "enti", "chupinchu", "choopinchu", "undi", "ledu", "kavali", "repu", "ninna"}
+KANNADA_LATIN = {"yenu", "enu", "nanna", "thorisu", "torisu", "ide", "illa", "beku", "naale", "ninne", "nodu",
+                 "kodi", "kodu", "yaava", "yavdu", "ella", "swalpa", "maadi", "helu", "bandide", "kalisu",
+                 "kalsidde", "irodu", "elli"}
+TELUGU_LATIN = {"naa", "enti", "chupinchu", "choopinchu", "undi", "ledu", "kavali", "repu", "ninna", "kada",
+                "chudagala", "chudu", "choodu", "chudandi", "okasari", "pampinchanu", "pampinchu", "pampu",
+                "pampindi", "edo", "adi", "idi", "nenu", "naaku", "emi", "ekkada", "enduku", "entha", "cheppu",
+                "cheppandi", "ivvu", "ivvandi", "gurinchi", "vachindi", "unnayi", "vunna"}
 PAST_MARKERS = re.compile(r"\b(tha|thi|the|gaya|gayi|gaye|kiya|ki thi|bheja|bheji|aaya|aayi)\b")
 
 
@@ -89,6 +95,7 @@ class Understanding:
     date_to: date | None = None
     entities: list[str] = field(default_factory=list)
     unclear: bool = False
+    script: str = "Latn"  # how the user wrote: Latn (incl. romanized Indic), Deva, Telu, Taml, …
 
     def to_dict(self) -> dict:
         return {
@@ -102,16 +109,40 @@ class Understanding:
 
 
 def tokenize(text: str) -> list[str]:
-    return re.findall(r"[\wऀ-ॿఀ-౿ಀ-೿]+", (text or "").lower())
+    # ऀ-෿ covers Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam
+    # (including vowel signs, which \w alone would split on).
+    return re.findall(r"[\wऀ-෿]+", (text or "").lower())
+
+
+# Unicode block → (script code, language when the script alone decides it)
+SCRIPTS: list[tuple[str, str, str | None]] = [
+    ("ऀ-ॿ", "Deva", None),  # Hindi or Marathi (and others): needs a language check
+    ("ঀ-৿", "Beng", "bn-IN"),
+    ("਀-੿", "Guru", "pa-IN"),
+    ("઀-૿", "Gujr", "gu-IN"),
+    ("଀-୿", "Orya", "od-IN"),
+    ("஀-௿", "Taml", "ta-IN"),
+    ("ఀ-౿", "Telu", "te-IN"),
+    ("ಀ-೿", "Knda", "kn-IN"),
+    ("ഀ-ൿ", "Mlym", "ml-IN"),
+]
+MARATHI_DEVA = re.compile(r"आहे|माझ|मला|दाखव|काय|कधी|होतं|केलं|सांग|पाहिजे|आठवड|कोणत|मध्ये|च्या|ची\b|चा\b")
+
+
+def detect_script(text: str) -> str:
+    counts = {code: len(re.findall(f"[{rng}]", text or "")) for rng, code, _ in SCRIPTS}
+    best = max(counts, key=counts.get)
+    return best if counts[best] else "Latn"
 
 
 def detect_language(text: str) -> str:
-    if re.search(r"[ಀ-೿]", text):
-        return "kn-IN"
-    if re.search(r"[ఀ-౿]", text):
-        return "te-IN"
-    if re.search(r"[ऀ-ॿ]", text):
-        return "hi-IN"
+    """Fast offline guess. Typed queries are also checked with Sarvam language ID (see retrieval.understand)."""
+    script = detect_script(text)
+    for _, code, lang in SCRIPTS:
+        if code == script and lang:
+            return lang
+    if script == "Deva":
+        return "mr-IN" if MARATHI_DEVA.search(text) else "hi-IN"
     toks = set(tokenize(text))
     if toks & KANNADA_LATIN:
         return "kn-IN"
@@ -216,6 +247,7 @@ def understand_rules(text: str, now: datetime, language_hint: str | None = None)
         u.unclear = True
         return u
     u.language = language_hint if language_hint and language_hint != "unknown" else detect_language(text)
+    u.script = detect_script(text)
     u.doc_types = detect_doc_types(text)
     u.date_from, u.date_to = resolve_dates(text, now.date())
     toks = tokenize(text)

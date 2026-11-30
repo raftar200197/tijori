@@ -1,5 +1,6 @@
 """POST /query: understand → search → score → band → answer → save turn."""
 
+import asyncio
 import logging
 import time
 from datetime import date, datetime
@@ -25,8 +26,10 @@ async def understand(text: str, language_hint: str | None) -> Understanding:
     mode = get_settings().gemini_query_understanding
     if u.unclear or not gemini.available() or mode == "never":
         return u
-    if mode == "auto" and (u.doc_types or u.date_from):
-        return u  # rules understood it; skip a network round trip
+    # Rules read English/Hinglish keywords. A query in another script ("రెండు వారాల క్రితం …"), or one where the
+    # rules found no document type, goes to Gemini, which handles every Indian language and code-mixing.
+    if mode == "auto" and u.doc_types and u.script == "Latn":
+        return u
     try:
         g = await gemini.understand_query(text, now, language_hint)
     except gemini.GeminiUnavailable as e:
@@ -35,10 +38,11 @@ async def understand(text: str, language_hint: str | None) -> Understanding:
     if g.get("unclear") and not u.doc_types:
         u.unclear = True
         return u
-    u.language = language_hint if language_hint and language_hint != "unknown" else (g.get("language") or u.language)
+    if not (language_hint and language_hint != "unknown") and g.get("language"):
+        u.language = g["language"]
     u.search_text = g.get("search_text") or u.search_text
-    if g.get("doc_types"):
-        u.doc_types = [t for t in g["doc_types"] if isinstance(t, str)] or u.doc_types
+    g_types = [t for t in g.get("doc_types") or [] if isinstance(t, str)]
+    u.doc_types = list(dict.fromkeys([*u.doc_types, *g_types])) if u.doc_types else g_types
     if u.date_from is None:  # rules resolve dates exactly; Gemini fills the rest
         try:
             if g.get("date_from"):
@@ -106,7 +110,7 @@ async def make_answer(text: str, u: Understanding, band: str, results: list[dict
     if get_settings().answer_with_llm and gemini.available():
         try:
             g = await gemini.compose_answer(query=text, language=u.language, band=band, reason=reason,
-                                            items=cands, draft=draft)
+                                            items=cands, draft=draft, script=u.script)
             cand = answers.limit_words(str(g.get("answer_text") or "").strip())
             if cand and answers.safe_speakable(cand, cands):
                 answer = cand
@@ -127,6 +131,12 @@ def result_payload(scored: list[Scored]) -> list[dict]:
 
 async def run_query(db, user_id: str, text: str, language: str | None, session_id: str | None,
                     input_mode: str = "text") -> dict:
+    # Typed text: ask Sarvam which language and script it is (romanized Telugu, Marathi vs Hindi …), in
+    # parallel with the search; only the answer needs it. Voice already carries the STT language.
+    from app.ai import sarvam
+
+    hinted = bool(language and language != "unknown")
+    lid = asyncio.create_task(sarvam.identify_language(text)) if not hinted and text.strip() else None
     u = await understand(text, language)
     scored: list[Scored] = []
     if not u.unclear:
@@ -134,6 +144,10 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
                  .sort("created_at", -1).limit(MAX_ITEMS_SCANNED)]
         vec = await vector_scores(db, user_id, u.search_text or text)
         scored = score_items(items, u, vec, get_settings().tz)
+    if lid is not None:
+        found = await lid
+        if found and found[0]:
+            u.language, u.script = found[0], found[1] or u.script
     band, shown = pick_band(scored)
     if band == "low" and u.doc_types and scored:
         # No item of the asked type, but the fact may live inside another document

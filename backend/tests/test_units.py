@@ -125,3 +125,15 @@ def test_relative_week_and_month_phrases():
     assert resolve_dates("this month", mon) == (date(2026, 11, 1), mon)
     assert resolve_dates("last month", mon) == (date(2026, 10, 1), date(2026, 10, 31))
     assert resolve_dates("last saturday", mon) == (date(2026, 11, 28), date(2026, 11, 28))
+
+
+def test_templates_cover_ten_languages():
+    from zoneinfo import ZoneInfo
+    from app.services.answers import template_answer
+    tz = ZoneInfo("Asia/Kolkata")
+    item = {"doc_type": "invoice", "title": "Ram Hardware invoice", "fields": []}
+    for lang in ("en-IN", "hi-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN"):
+        for band, results, reason in (("high", [item], None), ("medium", [item, item], None), ("low", [], "no_items_of_type"),
+                                      ("low", [], "unclear_speech")):
+            out = template_answer(band, lang, results, reason, "invoice", tz)
+            assert out and "{" not in out, (lang, band)

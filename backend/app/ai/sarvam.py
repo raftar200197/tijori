@@ -63,3 +63,18 @@ async def speak(text: str, language: str) -> bytes:
     if not audios:
         raise SarvamError("Sarvam TTS returned no audio")
     return base64.b64decode(audios[0])
+
+
+async def identify_language(text: str, timeout: float = 3.0) -> tuple[str, str] | None:
+    """(language_code, script_code) for typed text, e.g. ("te-IN", "Latn") for romanized Telugu."""
+    if not get_settings().sarvam_api_key or not (text or "").strip():
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(f"{BASE}/text-lid", headers=_headers(), json={"input": text[:1000]})
+        if r.status_code >= 400:
+            return None
+        out = r.json()
+        return out.get("language_code"), out.get("script_code")
+    except (httpx.HTTPError, ValueError):
+        return None

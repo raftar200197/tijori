@@ -169,22 +169,25 @@ async def extract_item(*, data: bytes | None, mime_type: str | None, text: str |
     return await _generate_json(parts)
 
 
-UNDERSTAND_PROMPT = """You turn a spoken query to a personal document vault into search filters. The query may be
-English, Hindi, Kannada, Telugu or code-mixed, possibly romanized, and may contain speech-recognition errors.
+UNDERSTAND_PROMPT = """You turn a spoken query to a personal document vault into search filters. The query may be in
+any Indian language — Hindi, Marathi, Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada, Malayalam — or English,
+usually code-mixed with English nouns, in native script or romanized, and may contain speech-recognition errors.
 Now: {now} ({tz}), today is {weekday}. Language hint from speech recognition: {hint}.
 
 Query: "{q}"
 
 Return JSON:
 {{
-  "language": "BCP-47 code of the query language: hi-IN (also for Hinglish), en-IN, kn-IN or te-IN",
-  "search_text": "short normalized English search phrase; keep names and entities as spoken",
-  "doc_types": [ordered list of matching types from {doc_types}; most specific first; [] if none implied],
+  "language": "BCP-47 code of the query language: en-IN, hi-IN (also Hinglish), mr-IN, bn-IN, gu-IN, pa-IN, od-IN, ta-IN, te-IN, kn-IN or ml-IN",
+  "search_text": "short normalized ENGLISH search phrase (translate the meaning); keep names and entities as spoken",
+  "doc_types": [ordered list of matching types from {doc_types}; most specific first; [] if the user did not
+                clearly ask for a kind of document — never guess a list, never "other"],
   "date_from": "YYYY-MM-DD or null", "date_to": "YYYY-MM-DD or null",
   "entities": ["names, places, brands, topics mentioned, e.g. 'PVR', 'mom', 'metric'"],
   "unclear": true only if the query is unintelligible
 }}
-Rules: "kal" means tomorrow unless the verb is past tense. "weekend" is the coming Saturday–Sunday.
+Rules: coupon / promo / discount codes are "offer". Put brand, shop and people names in entities, keeping
+multi-word names whole ("Whole Truth", "Ram Hardware"). "kal" means tomorrow unless the verb is past tense. "weekend" is the coming Saturday–Sunday.
 A weekday name means its next occurrence (today if it is today). "boarding pass" → ["boarding_pass","flight_ticket"].
 """
 
@@ -198,7 +201,10 @@ async def understand_query(text: str, now: datetime, language_hint: str | None) 
 
 
 ANSWER_PROMPT = """Write the reply of a voice assistant that just searched the user's personal vault.
-Today: {today}. User asked: "{q}"   Language to reply in: {lang} (for hi-IN use romanized Hinglish like the user).
+Today: {today}. User asked: "{q}"
+Reply in language {lang}, written in the user's own script ({script}): native script if they wrote in it; if they
+wrote romanized (Latn), reply romanized the same way (e.g. Hinglish, romanized Telugu). Keep names, IDs, codes and
+English nouns they used (bill, ticket, PAN) as they are.
 Result band: {band} (high = showing one item; medium = ask the user to choose; low = nothing shown, reason: {reason}).
 Items (numbered from 0; sensitive values hidden): {items}
 Draft reply: "{draft}"
@@ -230,9 +236,10 @@ def _public_view(item: dict) -> dict:
 
 
 async def compose_answer(*, query: str, language: str, band: str, reason: str | None, items: list[dict],
-                         draft: str) -> dict:
+                         draft: str, script: str = "Latn") -> dict:
     prompt = ANSWER_PROMPT.format(
-        today=datetime.now(get_settings().tz).strftime("%a, %d %b %Y"), q=query.replace('"', "'"), lang=language, band=band, reason=reason or "-", draft=draft,
+        today=datetime.now(get_settings().tz).strftime("%a, %d %b %Y"), q=query.replace('"', "'"), lang=language,
+        script=script, band=band, reason=reason or "-", draft=draft,
         items=json.dumps([_public_view(i) for i in items], ensure_ascii=False, default=str)[:4000],
     )
     return await _generate_json([prompt], temperature=0.4, fast=True, timeout=get_settings().gemini_query_timeout)
