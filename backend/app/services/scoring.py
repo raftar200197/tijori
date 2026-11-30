@@ -271,11 +271,14 @@ def _score_parsed(items: list[dict], u: Understanding, vec_scores: dict[str, flo
     # When some item literally carries a name the user said, a look-alike can't borrow it from a date or from
     # meaning; those excuses are for names no item spells the same way (native-script brand vs English item).
     name_seen = any(hits_by.values())
+    # The type guess was right when an item of the asked kind carries the name; then another kind of item that
+    # merely mentions it (a website linking to LinkedIn, for "LinkedIn job posts") isn't lifted to the asked type.
+    typed_hit = any(hits_by[it["id"]] and tf >= 0.9 for it, tf in kept)
 
     out: list[Scored] = []
     for it, tf in kept:
         hits, hay = hits_by[it["id"]], hays[it["id"]]
-        if hits and has_type:
+        if hits and has_type and not typed_hit:
             tf = max(tf, 0.85)  # the named item is what they want, whatever type was guessed
         dc = date_component(it, u, tz) if has_date else None
         sem = 0.5 * sems[it["id"]] + 0.5 * (sems[it["id"]] / best_sem)

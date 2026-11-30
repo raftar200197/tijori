@@ -153,3 +153,14 @@ def test_either_date_uses_the_items_own_date_before_the_saved_date():
     undated = inv("nodate", "movie_ticket", saved=date(2026, 11, 25))
     by = {s.item["id"]: s.score for s in score_items([new, old, undated], u, {}, TZ)}
     assert by["new"] >= 80 and by["old"] <= 45 and by["nodate"] >= 80
+
+
+def test_name_does_not_lift_another_kind_when_the_asked_kind_has_it():
+    u = Understanding(text="LinkedIn job posts", parsed=True, doc_types=["job_posting"], names=["LinkedIn"], ask="list")
+    s = score_items([inv("job", "job_posting", text="PM role via LinkedIn"),
+                     inv("site", "website", text="portfolio, find me on LinkedIn")], u, {}, TZ)
+    by = {x.item["id"]: x.score for x in s}
+    assert by["job"] >= 80 and by["site"] < 50
+    # A wrong type guess is still rescued when only another kind carries the name.
+    s2 = score_items([inv("site", "website", text="portfolio, find me on LinkedIn")], u, {}, TZ)
+    assert s2[0].score >= 50
