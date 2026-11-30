@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -26,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 import kotlin.concurrent.thread
@@ -84,10 +86,15 @@ class MainActivity : ComponentActivity() {
             // Only Tijori pages ever load here (see AppWebViewClient), so only they see this.
             addJavascriptInterface(ShareBridge(), "TijoriNative")
         }
-        setContentView(webView)
+        // WebView ignores its own padding when drawing the page, so pad a container instead.
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(neutral)
+            addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        setContentView(root)
 
         // Keep content clear of the status bar, navigation bar and keyboard.
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime(),
             )

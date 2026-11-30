@@ -17,7 +17,16 @@ const initialState = adapter.getInitialState({
   nextCursor: null as string | null,
   loadedOnce: false,
   saving: false,
+  /** Saves in flight, shown as placeholder rows until the backend returns the item. */
+  uploads: [] as { id: string; name: string }[],
 });
+
+/** Short label for a save in flight. */
+function uploadName(input: SaveInput) {
+  if (input.type === "file") return input.file.name;
+  if (input.type === "link") return input.url;
+  return input.text.slice(0, 60);
+}
 
 export const fetchItems = createAsyncThunk(
   "items/fetch",
@@ -119,15 +128,18 @@ const itemsSlice = createSlice({
     b.addCase(refreshItem.fulfilled, (s, a) => {
       adapter.upsertOne(s, a.payload);
     });
-    b.addCase(saveItem.pending, (s) => {
+    b.addCase(saveItem.pending, (s, a) => {
       s.saving = true;
+      s.uploads.push({ id: a.meta.requestId, name: uploadName(a.meta.arg) });
     });
     b.addCase(saveItem.fulfilled, (s, a) => {
       s.saving = false;
+      s.uploads = s.uploads.filter((u) => u.id !== a.meta.requestId);
       adapter.upsertOne(s, a.payload);
     });
-    b.addCase(saveItem.rejected, (s) => {
+    b.addCase(saveItem.rejected, (s, a) => {
       s.saving = false;
+      s.uploads = s.uploads.filter((u) => u.id !== a.meta.requestId);
     });
     b.addCase(deleteItem.fulfilled, (s, a) => {
       adapter.removeOne(s, a.payload);

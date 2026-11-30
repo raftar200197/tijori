@@ -1,12 +1,13 @@
 "use client";
 
 import { FileUp, Link2, StickyNote } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useAppDispatch, useAppSelector } from "@/lib/store";
 import { saveItem, type SaveInput } from "@/lib/store/slices/items";
 import { Sheet } from "../ui/Sheet";
 import { Spinner } from "../ui/Spinner";
 import { FilePicker } from "./FilePicker";
+import { VoiceNoteButton } from "./VoiceNoteButton";
 
 type Mode = SaveInput["type"];
 
@@ -33,6 +34,12 @@ export function AddItemSheet({ open, onClose }: { open: boolean; onClose: () => 
   const [url, setUrl] = useState("");
   const [context, setContext] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // A spoken note is added after anything already typed.
+  const appendContext = useCallback(
+    (spoken: string) => setContext((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken).slice(0, 200)),
+    [],
+  );
 
   const reset = () => {
     setFile(null);
@@ -106,16 +113,22 @@ export function AddItemSheet({ open, onClose }: { open: boolean; onClose: () => 
           />
         )}
 
-        <label className="flex flex-col gap-2">
-          <span className="eyebrow">Add context (optional)</span>
-          <input
-            value={context}
-            onChange={(e) => setContext(e.target.value)}
-            placeholder="e.g. Mom sent this grocery list"
-            maxLength={200}
-            className="input"
-          />
-        </label>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="item-context" className="eyebrow">
+            Add context (optional)
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="item-context"
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
+              placeholder="Type or tap the mic to speak"
+              maxLength={200}
+              className="input min-w-0 flex-1"
+            />
+            <VoiceNoteButton onText={appendContext} />
+          </div>
+        </div>
 
         {error && (
           <p role="alert" className="text-body-sm text-error">

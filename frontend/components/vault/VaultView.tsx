@@ -9,11 +9,12 @@ import { Spinner } from "../ui/Spinner";
 import { AddItemSheet } from "./AddItemSheet";
 import { ItemDetailSheet } from "./ItemDetailSheet";
 import { ItemGroups, ItemListSkeleton } from "./ItemGroups";
+import { UploadingRows } from "./UploadingRows";
 
 export function VaultView() {
   const dispatch = useAppDispatch();
   const items = useAppSelector((s) => itemSelectors.selectAll(s.items));
-  const { status, error, nextCursor, loadedOnce } = useAppSelector(
+  const { status, error, nextCursor, loadedOnce, uploads } = useAppSelector(
     (s) => s.items,
   );
   const [openId, setOpenId] = useState<string | null>(null);
@@ -25,6 +26,7 @@ export function VaultView() {
 
   const body = () => {
     if (status === "loading" && !items.length) return <ItemListSkeleton />;
+    if (uploads.length && !items.length) return null; // the uploading rows say enough
     if (status === "error" && !items.length) {
       return (
         <EmptyState
@@ -103,6 +105,7 @@ export function VaultView() {
           <Plus size={16} /> Add
         </button>
       </div>
+      <UploadingRows uploads={uploads} />
       {body()}
       <AddItemSheet open={adding} onClose={() => setAdding(false)} />
       <ItemDetailSheet id={openId} onClose={() => setOpenId(null)} />
