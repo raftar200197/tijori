@@ -247,15 +247,50 @@ def short_label(item: dict, tz) -> str:
     return " ".join(words[:4])
 
 
+FACT_WORDS = {
+    "work": ("current_work", "role", "company"), "working": ("current_work",), "job": ("role", "current_work"),
+    "companies": ("past_companies", "company"), "worked": ("past_companies", "current_work"),
+    "papers": ("research", "research_or_projects"), "research": ("research", "research_or_projects"),
+    "code": ("coupon_code", "booking_id"), "coupon": ("coupon_code",), "expire": ("policy_expiry", "valid_till"),
+    "valid": ("valid_till", "policy_expiry"), "till": ("valid_till", "policy_expiry"), "cost": ("premium_paid", "total", "amount"),
+    "price": ("total", "amount"), "amount": ("total", "amount", "total_amount"), "paid": ("amount", "premium_paid", "total"),
+    "time": ("time", "departure", "boarding"), "theatre": ("theatre",), "seat": ("seats", "seat"), "seats": ("seats",),
+    "gate": ("gate",), "link": ("apply_link", "url", "ticket_link"), "apply": ("apply_link", "how_to_apply"),
+    "phone": ("store_phone", "phone"), "email": ("email",), "challan": ("challan_no",), "policy": ("policy_number",),
+}
+
+
+def fact_answer(query: str | None, item: dict) -> str | None:
+    """Gemini fallback: if the question asks for a fact the item holds, say it ('Current work: …')."""
+    if not query:
+        return None
+    from app.services.understanding import tokenize
+
+    q = set(tokenize(query))
+    fields = {f["key"]: f for f in item.get("fields") or [] if f.get("value")}
+    best, best_score = None, 0
+    for key, f in fields.items():
+        words = set(tokenize(key.replace("_", " ") + " " + f.get("label", "")))
+        score = len(q & words) + sum(2 for w in q if key in FACT_WORDS.get(w, ()))
+        if score > best_score:
+            best, best_score = f, score
+    if not best or best_score < 2 or best.get("sensitive"):
+        return None
+    return limit_words(f"{best['label']}: {best['value']}.")
+
+
 def has_sensitive(item: dict) -> bool:
     return any(f.get("sensitive") for f in item.get("fields") or [])
 
 
 def template_answer(band: str, language: str, results: list[dict], reason: str | None,
-                    asked_type: str | None, tz) -> str:
+                    asked_type: str | None, tz, query: str | None = None) -> str:
     lk = lang_key(language)
     if band == "high":
         it = results[0]
+        fact = fact_answer(query, it)
+        if fact:
+            return fact
         x = label(it.get("doc_type"))
         if it.get("checklist"):
             return list_answer(tmpl("list", lk), [c["text"] for c in it["checklist"]])

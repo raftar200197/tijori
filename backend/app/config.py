@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Gemini
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Used when the main model is overloaded (503) or out of quota (429); separate quota bucket.
+    gemini_fallback_model: str = "gemini-3.1-flash-lite"
     answer_with_llm: bool = False
     # "auto": rules first, Gemini only when rules find no type/date; "always"; "never"
     gemini_query_understanding: str = "auto"

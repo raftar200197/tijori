@@ -36,30 +36,45 @@ def _parse_json(text: str) -> dict:
     return json.loads(t)
 
 
+TRANSIENT = ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "high demand")
+
+
 async def _generate_json(parts: list, temperature: float = 0.1, fast: bool = False, timeout: float = 60) -> dict:
-    """fast=True: minimal thinking for interactive calls (query path); extraction keeps full reasoning."""
+    """fast=True: minimal thinking for interactive calls (query path); extraction keeps full reasoning.
+    On overload / quota errors (503, 429) it retries once on the fallback model, within the same time budget."""
     import asyncio
+    import time
 
     from google.genai import types
 
     client = _client()
     if client is None:
         raise GeminiUnavailable("GEMINI_API_KEY is not set")
-    config = types.GenerateContentConfig(
-        response_mime_type="application/json",
-        temperature=temperature,
-        thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if fast else None,
-    )
-    try:
-        resp = await asyncio.wait_for(
-            client.aio.models.generate_content(model=get_settings().gemini_model, contents=parts, config=config),
-            timeout=timeout,
+    s = get_settings()
+    models = [m for m in dict.fromkeys([s.gemini_model, s.gemini_fallback_model]) if m]
+    deadline = time.monotonic() + timeout
+    last: Exception | None = None
+    for i, model in enumerate(models):
+        left = deadline - time.monotonic()
+        if left <= 0.3:
+            break
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json", temperature=temperature,
+            thinking_config=types.ThinkingConfig(thinking_level="MINIMAL") if fast else None,
         )
-        return _parse_json(resp.text)
-    except asyncio.TimeoutError as e:
-        raise GeminiUnavailable(f"Gemini timed out after {timeout}s") from e
-    except Exception as e:  # quota, overload, network, bad JSON
-        raise GeminiUnavailable(str(e)) from e
+        try:
+            resp = await asyncio.wait_for(
+                client.aio.models.generate_content(model=model, contents=parts, config=config), timeout=left)
+            return _parse_json(resp.text)
+        except asyncio.TimeoutError as e:
+            last = GeminiUnavailable(f"Gemini timed out after {timeout}s")
+            break
+        except Exception as e:  # quota, overload, network, bad JSON
+            last = e
+            if not any(t in str(e) for t in TRANSIENT):
+                break
+            log.warning("Gemini %s busy (%s); %s", model, str(e)[:60], "trying fallback" if i + 1 < len(models) else "giving up")
+    raise GeminiUnavailable(str(last)[:300]) from last
 
 
 EXTRACT_PROMPT = """You read one item a user saved to their personal vault (an image, PDF, text or web page) and return JSON.

@@ -137,3 +137,14 @@ def test_templates_cover_ten_languages():
                                       ("low", [], "unclear_speech")):
             out = template_answer(band, lang, results, reason, "invoice", tz)
             assert out and "{" not in out, (lang, band)
+
+
+def test_fact_answer_fallback():
+    from app.services.answers import fact_answer
+    it = {"fields": [{"key": "current_work", "label": "Current work", "value": "AI Consultant, Middle East"},
+                     {"key": "past_companies", "label": "Past companies", "value": "HighLevel, xAI, Zomato"},
+                     {"key": "pan", "label": "PAN", "value": "ABCPS1234K", "sensitive": True}]}
+    assert fact_answer("Where does Aayush work now?", it) == "Current work: AI Consultant, Middle East."
+    assert "xAI" in fact_answer("Which companies has he worked at?", it)
+    assert fact_answer("What's my PAN?", it) is None  # sensitive: never put in an answer
+    assert fact_answer("show his website", it) is None

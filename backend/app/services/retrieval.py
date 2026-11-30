@@ -104,7 +104,7 @@ async def make_answer(text: str, u: Understanding, band: str, results: list[dict
     match the request (None when Gemini wasn't used)."""
     tz = get_settings().tz
     asked = u.doc_types[0] if u.doc_types else None
-    draft = answers.template_answer(band, u.language, results, reason, asked, tz)
+    draft = answers.template_answer(band, u.language, results, reason, asked, tz, query=text)
     answer, relevant = draft, None
     cands = candidates if candidates is not None else results
     if get_settings().answer_with_llm and gemini.available():
@@ -117,8 +117,8 @@ async def make_answer(text: str, u: Understanding, band: str, results: list[dict
                 rel = g.get("relevant")
                 if isinstance(rel, list) and cands:
                     relevant = [i for i in rel if isinstance(i, int) and 0 <= i < len(cands)]
-        except gemini.GeminiUnavailable:
-            pass
+        except gemini.GeminiUnavailable as e:
+            log.warning("Gemini answer unavailable, using template: %s", str(e)[:200])
     speak = answers.safe_speakable(answer, cands) or answers.safe_speakable(draft, cands)
     if not speak and cands:
         speak = answers.T["high_sensitive"][answers.lang_key(u.language)].format(x=cands[0].get("title"))
@@ -135,8 +135,15 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
     # parallel with the search; only the answer needs it. Voice already carries the STT language.
     from app.ai import sarvam
 
+    from app.services.understanding import detect_language, detect_script, tokenize as _tok
+
     hinted = bool(language and language != "unknown")
-    lid = asyncio.create_task(sarvam.identify_language(text)) if not hinted and text.strip() else None
+    script = detect_script(text)
+    # Script alone decides Tamil, Telugu, Bengali …; Devanagari needs Hindi vs Marathi; Latin needs a check only
+    # when it isn't plainly short English (LID mislabels 2-4 English words, e.g. "ReliabilityBench paper").
+    need_lid = not hinted and text.strip() and (
+        script == "Deva" or (script == "Latn" and (detect_language(text) != "en-IN" or len(_tok(text)) >= 5)))
+    lid = asyncio.create_task(sarvam.identify_language(text)) if need_lid else None
     u = await understand(text, language)
     scored: list[Scored] = []
     if not u.unclear:
