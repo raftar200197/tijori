@@ -26,7 +26,10 @@ async def understand(text: str, language_hint: str | None, conversation=()) -> U
     """One structured Gemini parse; the keyword rules only run when the parse is unavailable or unusable."""
     now = datetime.now(get_settings().tz)
     u = understand_rules(text, now, language_hint)
-    if not (text or "").strip() or not gemini.available() or get_settings().gemini_query_understanding == "never":
+    if not (text or "").strip():
+        u.unclear = True
+        return u
+    if not gemini.available() or get_settings().gemini_query_understanding == "never":
         return u
     try:
         parse = await gemini.parse_query(text=text, now=now, language_hint=language_hint,
@@ -84,14 +87,18 @@ async def low_reason(db, user_id: str, u: Understanding) -> str:
 
 async def make_answer(text: str, u: Understanding, band: str, results: list[dict], reason: str | None,
                       candidates: list[dict] | None = None) -> tuple[str, str, list[int] | None]:
-    """Returns (answer, speakable, relevant). `relevant` = indices into `candidates` that Gemini judged to truly
-    match the request (None when Gemini wasn't used)."""
+    """Returns (answer, speakable, relevant). The template answer is the default; the LLM answer is used only when
+    enabled and needed (status questions, facts no field holds). `relevant` = indices into `candidates` that the
+    LLM judged to match (None when it wasn't used)."""
     tz = get_settings().tz
     asked = u.doc_types[0] if u.doc_types else None
-    draft = answers.template_answer(band, u.language, results, reason, asked, tz, query=text)
+    draft = answers.template_answer(band, u.language, results, reason, asked, tz, query=text,
+                                    script=u.script, fact_wanted=u.fact_wanted)
     answer, relevant = draft, None
     cands = candidates if candidates is not None else results
-    if get_settings().answer_with_llm and gemini.available():
+    top = results[0] if results else None
+    if (get_settings().answer_with_llm and gemini.available() and band != "low"
+            and answers.needs_llm_answer(u, band, top)):
         try:
             g = await gemini.compose_answer(query=text, language=u.language, band=band, reason=reason,
                                             items=cands, draft=draft, script=u.script)
@@ -109,37 +116,63 @@ async def make_answer(text: str, u: Understanding, band: str, results: list[dict
     return answer, speak, relevant
 
 
+def rank(items: list[dict], u: Understanding, vec: dict[str, float], tz) -> tuple[str, list[Scored]]:
+    """Score, then band. A `list` ask shows every item scoring >= 50 (max 3) as medium (high if exactly one)."""
+    return _band(score_items(items, u, vec, tz), u)
+
+
+def _band(scored: list[Scored], u: Understanding) -> tuple[str, list[Scored]]:
+    if u.ask == "list":
+        shown = [s for s in scored if s.score >= 50][:3]
+        if not shown:
+            return "low", []
+        return ("high" if len(shown) == 1 else "medium"), shown
+    return pick_band(scored)
+
+
+async def _conversation(db, user_id: str, session_id: str | None) -> list[dict]:
+    """Last 2 turns of the session as {query, reply}; empty when there is no session or the lookup fails."""
+    if not session_id:
+        return []
+    try:
+        session = await db.sessions.find_one({"_id": session_id, "user_id": user_id})
+        turns = (session or {}).get("turns") or []
+        return [{"query": t.get("text", ""), "reply": t.get("answer_text", "")} for t in turns[-2:]]
+    except Exception as e:  # history is optional context, never a reason to fail the query
+        log.info("conversation lookup failed: %s", str(e)[:200])
+        return []
+
+
 def result_payload(scored: list[Scored]) -> list[dict]:
     return [{"item": serialize(s.item), "score": s.score, "matched_fields": s.matched_fields} for s in scored]
 
 
 async def run_query(db, user_id: str, text: str, language: str | None, session_id: str | None,
                     input_mode: str = "text") -> dict:
-    # Typed text: ask Sarvam which language and script it is (romanized Telugu, Marathi vs Hindi …), in
-    # parallel with the search; only the answer needs it. Voice already carries the STT language.
-    from app.ai import sarvam
-
-    from app.services.understanding import detect_language, detect_script, tokenize as _tok
-
-    hinted = bool(language and language != "unknown")
-    script = detect_script(text)
-    # Script alone decides Tamil, Telugu, Bengali …; Devanagari needs Hindi vs Marathi; Latin needs a check only
-    # when it isn't plainly short English (LID mislabels 2-4 English words, e.g. "ReliabilityBench paper").
-    need_lid = not hinted and text.strip() and (
-        script == "Deva" or (script == "Latn" and (detect_language(text) != "en-IN" or len(_tok(text)) >= 5)))
-    lid = asyncio.create_task(sarvam.identify_language(text)) if need_lid else None
-    u = await understand(text, language)
     scored: list[Scored] = []
-    if not u.unclear:
-        items = [scoring_view(i) async for i in db.items.find({"user_id": user_id, "status": "ready"})
-                 .sort("created_at", -1).limit(MAX_ITEMS_SCANNED)]
-        vec = await vector_scores(db, user_id, text)
-        scored = score_items(items, u, vec, get_settings().tz)
-    if lid is not None:
-        found = await lid
-        if found and found[0]:
-            u.language, u.script = found[0], found[1] or u.script
-    band, shown = pick_band(scored)
+    items: list[dict] = []
+    tz = get_settings().tz
+    if not (text or "").strip():
+        u = await understand(text, language)
+        band, shown = "low", []
+    else:
+        conversation = await _conversation(db, user_id, session_id)
+        u, vec = await asyncio.gather(understand(text, language, conversation),
+                                      vector_scores(db, user_id, text), return_exceptions=True)
+        if isinstance(u, BaseException):
+            log.warning("understand failed, using rules: %s", u)
+            u = understand_rules(text, datetime.now(tz), language)
+        if isinstance(vec, BaseException):
+            log.info("vector search failed: %s", vec)
+            vec = {}
+        u.script = detect_script(text)
+        if not u.unclear:
+            items = [scoring_view(i) async for i in db.items.find({"user_id": user_id, "status": "ready"})
+                     .sort("created_at", -1).limit(MAX_ITEMS_SCANNED)]
+            scored = score_items(items, u, vec, tz)
+            band, shown = _band(scored, u)
+        else:
+            band, shown = "low", []
     if band == "low" and u.doc_types and scored:
         # No item of the asked type, but the fact may live inside another document
         # ("my PAN number" → the tax challan's `pan` field).
@@ -150,7 +183,7 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
                 {"user_id": user_id, "status": "ready", "doc_type": {"$in": u.doc_types}}, limit=1):
             keys = sorted(q_toks & {f.get("key") for it in holders for f in it.get("fields") or []})
             u2 = Understanding(text=u.text, language=u.language, search_text=" ".join(keys), entities=keys)
-            band, shown = pick_band(score_items(holders, u2, {}, get_settings().tz))
+            band, shown = pick_band(score_items(holders, u2, {}, tz))
     reason = await low_reason(db, user_id, u) if band == "low" else None
     # Gemini checks the candidates it is about to describe: up to 3 close ones, so it can narrow a
     # "which one?" to the item actually named, or reject a look-alike ("geyser bill" vs a shower invoice).

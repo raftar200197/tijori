@@ -230,7 +230,8 @@ Return JSON only:
 
 async def parse_query(*, text: str, now: datetime, language_hint: str | None, conversation: list[dict]) -> dict:
     turns = "; ".join(
-        f'user: "{str(t.get("query", ""))[:200]}" -> reply: "{str(t.get("reply", ""))[:200]}"' for t in conversation[-2:]
+        f'user: "{str(t.get("query", "")).replace(chr(34), chr(39))[:300]}" -> '
+        f'reply: "{str(t.get("reply", "")).replace(chr(34), chr(39))[:300]}"' for t in conversation[-2:]
     ) or "(none)"
     prompt = PARSE_PROMPT.format(
         now=now.isoformat(timespec="minutes"), tz=get_settings().timezone, weekday=now.strftime("%A"),

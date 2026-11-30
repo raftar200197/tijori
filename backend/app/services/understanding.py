@@ -283,6 +283,9 @@ def _str_list(v) -> list[str]:
     return [x.strip() for x in v if isinstance(x, str) and x.strip()] if isinstance(v, list) else []
 
 
+SUPPORTED_LANGUAGES = ("en-IN", "hi-IN", "bn-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "gu-IN", "pa-IN", "od-IN")
+
+
 def understanding_from_parse(text: str, parse: dict, language_hint: str | None, script: str) -> Understanding | None:
     """Validate the structured Gemini parse into an Understanding; None if nothing in it is usable."""
     from app.services.doctypes import normalize
@@ -306,9 +309,12 @@ def understanding_from_parse(text: str, parse: dict, language_hint: str | None, 
     if not (doc_types or names or d_from or ask):
         return None
     hinted = language_hint if language_hint and language_hint != "unknown" else None
+    plang = parse.get("language")
+    if plang not in SUPPORTED_LANGUAGES:
+        plang = None
     fact = parse.get("fact_wanted")
     return Understanding(
-        text=text, search_text=text, language=hinted or parse.get("language") or "en-IN", script=script,
+        text=text, search_text=text, language=hinted or plang or detect_language(text), script=script,
         doc_types=doc_types, not_types=not_types, date_from=d_from, date_to=d_to,
         date_precision=d.get("precision") if d.get("precision") in ("exact", "approximate") else "exact",
         date_refers=d.get("refers_to") if d.get("refers_to") in ("event", "saved", "either") else "either",
