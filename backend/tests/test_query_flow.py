@@ -121,3 +121,19 @@ def test_parse_prompt_spells_out_calendar_weeks_and_unwraps_list(monkeypatch):
     assert out == {"ask": "show", "types": ["movie_ticket"]}
     assert "last week 2026-11-23..2026-11-29" in captured["p"]
     assert "this weekend 2026-12-05..2026-12-06" in gemini.date_anchors(date(2026, 12, 6))
+
+
+def test_fact_holders_skipped_when_a_same_kind_item_exists():
+    """'When did I get my geyser repaired? There should be a bill' (types bill/receipt, fact 'date'): the vault
+    has an invoice, so the asked kind exists; movie tickets with a `date` field must not be offered instead."""
+    items = [_item("inv", "invoice", [("date", "24 Nov")], "shower repair invoice"),
+             _item("mov", "movie_ticket", [("date", "15 Nov")], "Ramayana")]
+    u = Understanding(text="When did I get my geyser repaired", parsed=True, doc_types=["bill", "receipt"],
+                      ask="fact", fact_wanted="date", names=["geyser"])
+    assert retrieval.fact_holders(items, u, TZ) is None
+
+
+def test_generic_fact_field_never_stands_in_for_a_missing_type():
+    items = [_item("mov", "movie_ticket", [("time", "10:10 PM")], "ENE Repeat")]
+    u = Understanding(text="What time is my bus?", parsed=True, doc_types=["bus_ticket"], ask="fact", fact_wanted="time")
+    assert retrieval.fact_holders(items, u, TZ) is None

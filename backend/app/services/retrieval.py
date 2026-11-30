@@ -10,6 +10,7 @@ from pymongo.errors import PyMongoError
 from app.ai import gemini
 from app.config import get_settings
 from app.services import answers
+from app.services.doctypes import label, type_fit
 from app.services.items import new_id, scoring_view, serialize, utcnow
 from app.services.scoring import Scored, pick_band, score_items
 from app.services.understanding import (
@@ -130,23 +131,29 @@ def _band(scored: list[Scored], u: Understanding) -> tuple[str, list[Scored]]:
     return pick_band(scored)
 
 
-def _key_asked(key: str | None, q_toks: set[str], fact: str | None) -> bool:
-    """A field key the user asked for: a query word ("PAN"), or the parsed fact name ("pan_number" ~ `pan`)."""
-    return bool(key) and (key in q_toks or answers.fact_key_matches(key, fact))
+def _key_asked(key: str | None, q_toks: set[str], fact: str | None, type_words: set[str]) -> bool:
+    """A field key the user asked for, a query word ("PAN") or the parsed fact name ("pan_number" ~ `pan`), that is
+    also what the asked document is named after (`pan` for a PAN card). A generic `date` or `time` field in some
+    ticket never stands in for a missing document type."""
+    if not key or not (key in q_toks or answers.fact_key_matches(key, fact)):
+        return False
+    return bool(set(key.split("_")) & type_words)
 
 
 def fact_holders(items: list[dict], u: Understanding, tz) -> tuple[str, list[Scored]] | None:
     """The vault has no item of the asked type, but the fact may live inside another document ("my PAN number"
     → the tax challan's `pan` field). Returns (band, shown) from the items holding that field, or None."""
-    if not u.doc_types or any(it.get("doc_type") in u.doc_types for it in items):
+    # Any item of the asked kind or a same/related kind (an invoice for "bill") means the type exists: no fallback.
+    if not u.doc_types or any((type_fit(it.get("doc_type"), u.doc_types, []) or 0) > 0.5 for it in items):
         return None
-    q_toks = set(tokenize(u.text))
-    fact = u.fact_wanted
-    holders = [it for it in items if any(_key_asked(f.get("key"), q_toks, fact) for f in it.get("fields") or [])]
+    q_toks, fact = set(tokenize(u.text)), u.fact_wanted
+    type_words = {w for t in u.doc_types for w in tokenize(t.replace("_", " ") + " " + label(t))} - {"card", "number"}
+    holders = [it for it in items
+               if any(_key_asked(f.get("key"), q_toks, fact, type_words) for f in it.get("fields") or [])]
     if not holders:
         return None
     keys = sorted({f.get("key") for it in holders for f in it.get("fields") or []
-                   if _key_asked(f.get("key"), q_toks, fact)})
+                   if _key_asked(f.get("key"), q_toks, fact, type_words)})
     u2 = Understanding(text=u.text, language=u.language, search_text=" ".join(keys), entities=keys)
     band, shown = pick_band(score_items(holders, u2, {}, tz))
     return (band, shown) if band != "low" else None
