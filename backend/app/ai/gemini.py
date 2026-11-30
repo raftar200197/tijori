@@ -206,6 +206,9 @@ Split the query into TARGET (what document the user wants), CUES (soft hints abo
   got, saved or were sent it ("the one I saved last week", "she sent me on Friday"); otherwise "either".
 - Hard constraints: named brands, people and places go in "names" (keep multi-word names whole, as written); a kind of
   document the user clearly does NOT want goes in "not_types".
+- The specific thing or service the document is about, when the user names one, is also a name, one or two words as
+  said ("geyser", "bike", "plumber"): a bill for one thing is not a bill for another. Never the document kind itself
+  (bill, ticket, notes, website) or the fact being asked (QR code, number, time, link).
 - Conversational filler ("that guy", "the thing", "please show me", "I forgot") is never a name.
 - Word traps: a common word is not a name unless the query clearly means one. "Mom" in "photo with Mom" is a person, but
   "Mom" in "the Mom Test book notes" is part of a title.
