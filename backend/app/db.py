@@ -59,6 +59,7 @@ async def init_indexes() -> None:
     await db.jobs.create_index([("item_id", ASCENDING)])
     await db.sessions.create_index([("user_id", ASCENDING), ("updated_at", DESCENDING)])
     await db.sessions.create_index([("turns.query_id", ASCENDING)])
+    await db.rate_limits.create_index("expires_at", expireAfterSeconds=0)
     await ensure_vector_index()
 
 

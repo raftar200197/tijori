@@ -1,6 +1,8 @@
 import mimetypes
 import secrets
 from datetime import datetime
+from fastapi import Depends
+from app.security import rate_limit
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
@@ -51,7 +53,7 @@ async def _context_from_audio(key: str | None, text: str | None) -> str | None:
     return " ".join(p for p in (text, spoken) if p) or None
 
 
-@router.post("/items/upload-url")
+@router.post("/items/upload-url", dependencies=[Depends(rate_limit("upload"))])
 async def upload_url(body: UploadUrlRequest):
     s = get_settings()
     if body.size_bytes > s.max_upload_bytes:
@@ -70,7 +72,7 @@ async def _queue(db, item_id: str, background: BackgroundTasks) -> None:
         background.add_task(process_item_now, db, item_id)
 
 
-@router.post("/items", status_code=202)
+@router.post("/items", status_code=202, dependencies=[Depends(rate_limit("upload"))])
 async def create_item(body: CreateItemRequest, background: BackgroundTasks):
     s = get_settings()
     db = get_db()
@@ -97,7 +99,7 @@ async def create_item(body: CreateItemRequest, background: BackgroundTasks):
     return {"item": serialize(item)}
 
 
-@router.post("/items/upload", status_code=202)
+@router.post("/items/upload", status_code=202, dependencies=[Depends(rate_limit("upload"))])
 async def upload_and_create(background: BackgroundTasks, file: UploadFile = File(...),
                             source: str = Form("manual"), context_text: str | None = Form(None)):
     """One-shot multipart upload (simpler than presigned URLs for the share sheet)."""
@@ -117,7 +119,7 @@ async def upload_and_create(background: BackgroundTasks, file: UploadFile = File
     return {"item": serialize(item)}
 
 
-@router.get("/items")
+@router.get("/items", dependencies=[Depends(rate_limit("read"))])
 async def list_items(cursor: str | None = None, limit: int = 30):
     s = get_settings()
     q: dict = {"user_id": s.demo_user_id}
@@ -139,7 +141,7 @@ async def _get(item_id: str) -> dict:
     return item
 
 
-@router.get("/items/{item_id}")
+@router.get("/items/{item_id}", dependencies=[Depends(rate_limit("read"))])
 async def get_item(item_id: str):
     item = await _get(item_id)
     if item.get("status") == "processing" and get_settings().inline_worker:
@@ -158,7 +160,7 @@ def _serve(key: str, filename: str | None = None):
     return RedirectResponse(storage.presign_get(key), status_code=302)
 
 
-@router.get("/items/{item_id}/file")
+@router.get("/items/{item_id}/file", dependencies=[Depends(rate_limit("read"))])
 async def get_file(item_id: str):
     item = await _get(item_id)
     if not item.get("file_key"):
@@ -166,7 +168,7 @@ async def get_file(item_id: str):
     return _serve(item["file_key"], item.get("filename"))
 
 
-@router.get("/items/{item_id}/thumbnail")
+@router.get("/items/{item_id}/thumbnail", dependencies=[Depends(rate_limit("read"))])
 async def get_thumbnail(item_id: str):
     item = await _get(item_id)
     key = item.get("thumbnail_key") or (item.get("file_key") if item.get("kind") == "image" else None)
@@ -175,7 +177,7 @@ async def get_thumbnail(item_id: str):
     return _serve(key)
 
 
-@router.delete("/items/{item_id}", status_code=204)
+@router.delete("/items/{item_id}", status_code=204, dependencies=[Depends(rate_limit("write"))])
 async def delete_item(item_id: str):
     item = await _get(item_id)
     db = get_db()
@@ -195,7 +197,7 @@ async def delete_item(item_id: str):
 
 
 # Local-disk storage mode only: stands in for R2 presigned URLs.
-@router.put("/local-files/{key:path}", include_in_schema=False)
+@router.put("/local-files/{key:path}", include_in_schema=False, dependencies=[Depends(rate_limit("upload"))])
 async def local_put(key: str, request: Request):
     storage = get_storage()
     if not isinstance(storage, LocalStorage):
@@ -207,7 +209,7 @@ async def local_put(key: str, request: Request):
     return Response(status_code=200)
 
 
-@router.get("/local-files/{key:path}", include_in_schema=False)
+@router.get("/local-files/{key:path}", include_in_schema=False, dependencies=[Depends(rate_limit("read"))])
 async def local_get(key: str):
     if not isinstance(get_storage(), LocalStorage):
         raise HTTPException(404)

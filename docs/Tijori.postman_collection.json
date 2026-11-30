@@ -1,0 +1,1710 @@
+{
+  "info": {
+    "_postman_id": "a772c3e6-00a9-4a90-b503-c10fb5282de0",
+    "name": "Tijori API",
+    "description": "Backend for Tijori, the voice-first personal vault.\n\nSet `baseUrl` (collection variables) to the backend. Requests save ids they return (`itemId`, `queryId`, `sessionId`, `resultItemId`, `fileKey`, `uploadUrl`) into collection variables, so you can run them in order. Example responses were captured from the live API.\n\nNo auth: every request acts as the demo user. All bodies are JSON unless noted.\n\nTypical flows\n- Save a file: Get upload URL → PUT file → Create item → poll Get item until ready\n- Ask by voice: Transcribe → Query → Speak (speakable_text) → Feedback / Not this\n- Dump tab: List items → Get item → Open file / Delete\n\nProtection (until sign-in exists)\n- /api/dev/* needs header `X-Admin-Key: {{adminKey}}` (set the `adminKey` variable; never ship it in the app).\n- Per-IP rate limits return 429 `{\"detail\": {\"error\": \"rate_limited\", \"retry_after\": <seconds>}}` with a Retry-After header. Show a \"please wait\" message and retry after that many seconds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Dump (save & browse)",
+      "item": [
+        {
+          "name": "1. Get upload URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/upload-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "upload-url"
+              ]
+            },
+            "description": "Step 1 of a file save. Validates size (≤ 5 MB → else 413 with a friendly message to show) and type (images, PDF, plain text → else 415). Returns a presigned URL; the app then PUTs the file bytes to it directly (step 2), with the same Content-Type.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"ticket.jpg\",\n  \"mime_type\": \"image/jpeg\",\n  \"size_bytes\": 482133\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/upload-url",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "upload-url"
+                  ]
+                },
+                "description": "Step 1 of a file save. Validates size (≤ 5 MB → else 413 with a friendly message to show) and type (images, PDF, plain text → else 415). Returns a presigned URL; the app then PUTs the file bytes to it directly (step 2), with the same Content-Type.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"filename\": \"ticket.jpg\",\n  \"mime_type\": \"image/jpeg\",\n  \"size_bytes\": 482133\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"file_key\": \"uploads/demo/2026/11/d6e8d881f74164f7.jpg\",\n  \"upload_url\": \"https://<account>.r2.cloudflarestorage.com/tijori/uploads/...?X-Amz-Signature=...\",\n  \"expires_in\": 600,\n  \"method\": \"PUT\",\n  \"headers\": {\n    \"Content-Type\": \"image/jpeg\"\n  }\n}"
+            },
+            {
+              "name": "413 File too large",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/upload-url",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "upload-url"
+                  ]
+                },
+                "description": "Step 1 of a file save. Validates size (≤ 5 MB → else 413 with a friendly message to show) and type (images, PDF, plain text → else 415). Returns a presigned URL; the app then PUTs the file bytes to it directly (step 2), with the same Content-Type.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"filename\": \"ticket.jpg\",\n  \"mime_type\": \"image/jpeg\",\n  \"size_bytes\": 482133\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Payload Too Large",
+              "code": 413,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"detail\": {\n    \"error\": \"file_too_large\",\n    \"message\": \"File is over 5 MB. Please compress it and try again.\",\n    \"max_bytes\": 5242880\n  }\n}"
+            },
+            {
+              "name": "415 Unsupported type",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/upload-url",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "upload-url"
+                  ]
+                },
+                "description": "Step 1 of a file save. Validates size (≤ 5 MB → else 413 with a friendly message to show) and type (images, PDF, plain text → else 415). Returns a presigned URL; the app then PUTs the file bytes to it directly (step 2), with the same Content-Type.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"filename\": \"ticket.jpg\",\n  \"mime_type\": \"image/jpeg\",\n  \"size_bytes\": 482133\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unsupported Media Type",
+              "code": 415,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"detail\": {\n    \"error\": \"unsupported_type\",\n    \"message\": \"Only images, PDFs and text files can be saved.\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.upload_url) {",
+                  "  pm.collectionVariables.set('uploadUrl', r.upload_url);",
+                  "  pm.collectionVariables.set('fileKey', r.file_key);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Upload file to storage (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              }
+            ],
+            "url": {
+              "raw": "{{uploadUrl}}",
+              "host": [
+                "{{uploadUrl}}"
+              ]
+            },
+            "description": "Step 2: PUT the raw file bytes to `upload_url` from step 1. Not an API call: it goes straight to Cloudflare R2. Set Content-Type to the same mime_type. Expect 200 with an empty body.\n\nIn Postman: Body → binary → pick a file.",
+            "body": {
+              "mode": "file",
+              "file": {}
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3. Create item from uploaded file",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items"
+              ]
+            },
+            "description": "Step 3: register the uploaded file. Returns 202 with `status: \"processing\"`. Show the item as saved, then poll **Get item** every ~2 s until `status` is `ready` or `failed`. `context_text` is the optional note the user types or speaks (transcribe it first with /voice/transcribe).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_key\": \"{{fileKey}}\",\n  \"mime_type\": \"image/jpeg\",\n  \"filename\": \"ticket.jpg\",\n  \"source\": \"whatsapp\",\n  \"context_text\": \"Saturday movie with Riya\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.item) pm.collectionVariables.set('itemId', r.item.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create item from text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items"
+              ]
+            },
+            "description": "Save pasted/shared text. Send exactly one of `file_key`, `text` or `url`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Gym locker code is 2219. Locker number 41.\",\n  \"source\": \"manual\",\n  \"context_text\": \"Gym locker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "202 Accepted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items"
+                  ]
+                },
+                "description": "Save pasted/shared text. Send exactly one of `file_key`, `text` or `url`.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Gym locker code is 2219. Locker number 41.\",\n  \"source\": \"manual\",\n  \"context_text\": \"Gym locker\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"item\": {\n    \"id\": \"itm_62672c460b9c\",\n    \"status\": \"processing\",\n    \"kind\": \"text\",\n    \"mime_type\": null,\n    \"size_bytes\": null,\n    \"source\": \"manual\",\n    \"context\": \"Gym locker\",\n    \"created_at\": \"2026-11-30T06:18:59.989318+00:00\",\n    \"doc_type\": null,\n    \"title\": null,\n    \"summary\": null,\n    \"tags\": [],\n    \"event_date\": null,\n    \"fields\": [],\n    \"checklist\": null,\n    \"bullets\": null,\n    \"text\": \"Gym locker code is 2219. Locker number 41.\",\n    \"url\": null,\n    \"supersedes_item_id\": null,\n    \"superseded_by\": null,\n    \"thumbnail_url\": null,\n    \"file_url\": null,\n    \"error\": null\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.item) pm.collectionVariables.set('itemId', r.item.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create item from link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items"
+              ]
+            },
+            "description": "Save a shared link. The backend fetches and reads the page.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://example.com/recipes/paneer-butter-masala\",\n  \"source\": \"chrome\",\n  \"context_text\": \"Try this for Sunday lunch\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.item) pm.collectionVariables.set('itemId', r.item.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload file in one call (multipart)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "upload"
+              ]
+            },
+            "description": "Alternative to steps 1–3: multipart upload in one request. Simpler for the share sheet, but Vercel caps request bodies at 4.5 MB, so prefer the presigned flow for files near 5 MB.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "source",
+                  "value": "whatsapp",
+                  "type": "text"
+                },
+                {
+                  "key": "context_text",
+                  "value": "Mom sent this grocery list",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.item) pm.collectionVariables.set('itemId', r.item.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List items (Dump tab)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items?limit=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "30"
+                }
+              ]
+            },
+            "description": "Newest first. Group by `created_at` into Today / Yesterday / This week / Earlier on the client. Paginate with `cursor` = the previous response's `next_cursor` (null = no more). Each row: `thumbnail_url`, `title`, `tags`, `created_at`. For sensitive fields show `masked_value`."
+          },
+          "response": [
+            {
+              "name": "200 OK (trimmed to 2 items)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items?limit=30",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "30"
+                    }
+                  ]
+                },
+                "description": "Newest first. Group by `created_at` into Today / Yesterday / This week / Earlier on the client. Paginate with `cursor` = the previous response's `next_cursor` (null = no more). Each row: `thumbnail_url`, `title`, `tags`, `created_at`. For sensitive fields show `masked_value`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"itm_f6285bd4add3\",\n      \"status\": \"ready\",\n      \"kind\": \"image\",\n      \"mime_type\": \"image/png\",\n      \"size_bytes\": 35512,\n      \"source\": \"whatsapp\",\n      \"context\": null,\n      \"created_at\": \"2026-11-30T04:46:16.423000+00:00\",\n      \"doc_type\": \"boarding_pass\",\n      \"title\": \"Boarding pass – 6E-512 BLR → DEL, seat 14C\",\n      \"summary\": \"IndiGo boarding pass for flight 6E-512, seat 14C, gate 22.\",\n      \"tags\": [\n        \"boarding pass\",\n        \"flight\",\n        \"indigo\",\n        \"travel\"\n      ],\n      \"event_date\": \"2026-12-01T06:10:00+05:30\",\n      \"fields\": [\n        {\n          \"key\": \"airline\",\n          \"label\": \"Airline\",\n          \"value\": \"IndiGo\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"flight_number\",\n          \"label\": \"Flight\",\n          \"value\": \"6E-512\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"from\",\n          \"label\": \"From\",\n          \"value\": \"BLR\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"to\",\n          \"label\": \"To\",\n          \"value\": \"DEL\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"seat\",\n          \"label\": \"Seat\",\n          \"value\": \"14C\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"gate\",\n          \"label\": \"Gate\",\n          \"value\": \"22\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"boarding_time\",\n          \"label\": \"Boarding\",\n          \"value\": \"05:30\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"departure_time\",\n          \"label\": \"Departure\",\n          \"value\": \"06:10\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        },\n        {\n          \"key\": \"pnr\",\n          \"label\": \"PNR\",\n          \"value\": \"X7K2LM\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        }\n      ],\n      \"checklist\": null,\n      \"bullets\": null,\n      \"text\": null,\n      \"url\": null,\n      \"supersedes_item_id\": \"itm_6cad2d493f0d\",\n      \"superseded_by\": null,\n      \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_f6285bd4add3/thumbnail\",\n      \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_f6285bd4add3/file\",\n      \"error\": null\n    },\n    {\n      \"id\": \"itm_233247c4327b\",\n      \"status\": \"ready\",\n      \"kind\": \"text\",\n      \"mime_type\": null,\n      \"size_bytes\": null,\n      \"source\": \"whatsapp\",\n      \"context\": \"Mom sent this grocery list\",\n      \"created_at\": \"2026-11-30T02:46:16.423000+00:00\",\n      \"doc_type\": \"grocery_list\",\n      \"title\": \"Grocery list from Mom\",\n      \"summary\": \"Mom's list of groceries to pick up on the way home.\",\n      \"tags\": [\n        \"grocery\",\n        \"mom\",\n        \"shopping\",\n        \"list\"\n      ],\n      \"event_date\": null,\n      \"fields\": [\n        {\n          \"key\": \"from\",\n          \"label\": \"From\",\n          \"value\": \"Mom\",\n          \"sensitive\": false,\n          \"masked_value\": null\n        }\n      ],\n      \"checklist\": [\n        {\n          \"text\": \"Atta 5 kg\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Toor dal 1 kg\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Doodh 2 packet\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Tamatar 1 kg\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Pyaaz 2 kg\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Dahi\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Haldi\",\n          \"done\": false\n        },\n        {\n          \"text\": \"Bread\",\n          \"done\": false\n        }\n      ],\n      \"bullets\": null,\n      \"text\": \"Beta, aate hue yeh le aana:\\nAtta 5 kg\\nToor dal 1 kg\\nDoodh 2 packet\\nTamatar 1 kg\\nPyaaz 2 kg\\nDahi\\nHaldi\\nBread\",\n      \"url\": null,\n      \"supersedes_item_id\": null,\n      \"superseded_by\": null,\n      \"thumbnail_url\": null,\n      \"file_url\": null,\n      \"error\": null\n    }\n  ],\n  \"next_cursor\": \"2026-11-30T02:46:16.423000+00:00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get item",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "{{itemId}}"
+              ]
+            },
+            "description": "Detail bottom sheet, and the status poll after saving. `status`: processing | ready | failed. Fields with `sensitive: true` (PAN, passwords) should be masked by default with a reveal + Copy button. `checklist` (grocery lists) renders as a checklist; `bullets` (whiteboards) as a summary."
+          },
+          "response": [
+            {
+              "name": "200 Ticket",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/{{itemId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "{{itemId}}"
+                  ]
+                },
+                "description": "Detail bottom sheet, and the status poll after saving. `status`: processing | ready | failed. Fields with `sensitive: true` (PAN, passwords) should be masked by default with a reveal + Copy button. `checklist` (grocery lists) renders as a checklist; `bullets` (whiteboards) as a summary."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"itm_f6285bd4add3\",\n  \"status\": \"ready\",\n  \"kind\": \"image\",\n  \"mime_type\": \"image/png\",\n  \"size_bytes\": 35512,\n  \"source\": \"whatsapp\",\n  \"context\": null,\n  \"created_at\": \"2026-11-30T04:46:16.423000+00:00\",\n  \"doc_type\": \"boarding_pass\",\n  \"title\": \"Boarding pass – 6E-512 BLR → DEL, seat 14C\",\n  \"summary\": \"IndiGo boarding pass for flight 6E-512, seat 14C, gate 22.\",\n  \"tags\": [\n    \"boarding pass\",\n    \"flight\",\n    \"indigo\",\n    \"travel\"\n  ],\n  \"event_date\": \"2026-12-01T06:10:00+05:30\",\n  \"fields\": [\n    {\n      \"key\": \"airline\",\n      \"label\": \"Airline\",\n      \"value\": \"IndiGo\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"flight_number\",\n      \"label\": \"Flight\",\n      \"value\": \"6E-512\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"from\",\n      \"label\": \"From\",\n      \"value\": \"BLR\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"to\",\n      \"label\": \"To\",\n      \"value\": \"DEL\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"seat\",\n      \"label\": \"Seat\",\n      \"value\": \"14C\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"gate\",\n      \"label\": \"Gate\",\n      \"value\": \"22\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"boarding_time\",\n      \"label\": \"Boarding\",\n      \"value\": \"05:30\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"departure_time\",\n      \"label\": \"Departure\",\n      \"value\": \"06:10\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"pnr\",\n      \"label\": \"PNR\",\n      \"value\": \"X7K2LM\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    }\n  ],\n  \"checklist\": null,\n  \"bullets\": null,\n  \"text\": null,\n  \"url\": null,\n  \"supersedes_item_id\": \"itm_6cad2d493f0d\",\n  \"superseded_by\": null,\n  \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_f6285bd4add3/thumbnail\",\n  \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_f6285bd4add3/file\",\n  \"error\": null\n}"
+            },
+            {
+              "name": "200 PAN card (sensitive field)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/{{itemId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "{{itemId}}"
+                  ]
+                },
+                "description": "Detail bottom sheet, and the status poll after saving. `status`: processing | ready | failed. Fields with `sensitive: true` (PAN, passwords) should be masked by default with a reveal + Copy button. `checklist` (grocery lists) renders as a checklist; `bullets` (whiteboards) as a summary."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"itm_d6b1d0cb2ee0\",\n  \"status\": \"ready\",\n  \"kind\": \"image\",\n  \"mime_type\": \"image/png\",\n  \"size_bytes\": 33647,\n  \"source\": \"gallery\",\n  \"context\": \"My PAN card\",\n  \"created_at\": \"2026-10-21T05:46:16.423000+00:00\",\n  \"doc_type\": \"pan_card\",\n  \"title\": \"PAN card – Rahul Sharma\",\n  \"summary\": \"Income Tax PAN card for Rahul Sharma.\",\n  \"tags\": [\n    \"pan\",\n    \"id\",\n    \"tax\",\n    \"kyc\"\n  ],\n  \"event_date\": null,\n  \"fields\": [\n    {\n      \"key\": \"name\",\n      \"label\": \"Name\",\n      \"value\": \"Rahul Sharma\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"father_name\",\n      \"label\": \"Father's name\",\n      \"value\": \"Suresh Sharma\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"dob\",\n      \"label\": \"Date of birth\",\n      \"value\": \"14/08/1994\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    },\n    {\n      \"key\": \"pan_number\",\n      \"label\": \"PAN\",\n      \"value\": \"ABCPS1234K\",\n      \"sensitive\": true,\n      \"masked_value\": \"••••••234K\"\n    }\n  ],\n  \"checklist\": null,\n  \"bullets\": null,\n  \"text\": null,\n  \"url\": null,\n  \"supersedes_item_id\": null,\n  \"superseded_by\": null,\n  \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_d6b1d0cb2ee0/thumbnail\",\n  \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_d6b1d0cb2ee0/file\",\n  \"error\": null\n}"
+            },
+            {
+              "name": "200 Grocery list (checklist)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/items/{{itemId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "items",
+                    "{{itemId}}"
+                  ]
+                },
+                "description": "Detail bottom sheet, and the status poll after saving. `status`: processing | ready | failed. Fields with `sensitive: true` (PAN, passwords) should be masked by default with a reveal + Copy button. `checklist` (grocery lists) renders as a checklist; `bullets` (whiteboards) as a summary."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"itm_233247c4327b\",\n  \"status\": \"ready\",\n  \"kind\": \"text\",\n  \"mime_type\": null,\n  \"size_bytes\": null,\n  \"source\": \"whatsapp\",\n  \"context\": \"Mom sent this grocery list\",\n  \"created_at\": \"2026-11-30T02:46:16.423000+00:00\",\n  \"doc_type\": \"grocery_list\",\n  \"title\": \"Grocery list from Mom\",\n  \"summary\": \"Mom's list of groceries to pick up on the way home.\",\n  \"tags\": [\n    \"grocery\",\n    \"mom\",\n    \"shopping\",\n    \"list\"\n  ],\n  \"event_date\": null,\n  \"fields\": [\n    {\n      \"key\": \"from\",\n      \"label\": \"From\",\n      \"value\": \"Mom\",\n      \"sensitive\": false,\n      \"masked_value\": null\n    }\n  ],\n  \"checklist\": [\n    {\n      \"text\": \"Atta 5 kg\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Toor dal 1 kg\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Doodh 2 packet\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Tamatar 1 kg\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Pyaaz 2 kg\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Dahi\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Haldi\",\n      \"done\": false\n    },\n    {\n      \"text\": \"Bread\",\n      \"done\": false\n    }\n  ],\n  \"bullets\": null,\n  \"text\": \"Beta, aate hue yeh le aana:\\nAtta 5 kg\\nToor dal 1 kg\\nDoodh 2 packet\\nTamatar 1 kg\\nPyaaz 2 kg\\nDahi\\nHaldi\\nBread\",\n  \"url\": null,\n  \"supersedes_item_id\": null,\n  \"superseded_by\": null,\n  \"thumbnail_url\": null,\n  \"file_url\": null,\n  \"error\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Open original file",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/{{itemId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "{{itemId}}",
+                "file"
+              ]
+            },
+            "description": "Original image/PDF. Redirects (302) to a short-lived storage URL; use it directly as an <img>/<iframe> src or open it. Also used for Share."
+          },
+          "response": []
+        },
+        {
+          "name": "Thumbnail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/{{itemId}}/thumbnail",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "{{itemId}}",
+                "thumbnail"
+              ]
+            },
+            "description": "JPEG thumbnail (images only). 302 redirect."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete item",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/items/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "items",
+                "{{itemId}}"
+              ]
+            },
+            "description": "Deletes the item, its file and its search index. 204."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Voice",
+      "item": [
+        {
+          "name": "Transcribe speech",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/voice/transcribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "voice",
+                "transcribe"
+              ]
+            },
+            "description": "Send the recording (stop after 1.5 s silence or 15 s). Any common format: webm, m4a, mp3, wav, ogg. Show `transcript` as editable text; auto-submit it to /query after 2 s unless edited. Pass `language` on to /query. `error: \"unclear_speech\"` means nothing was heard: ask the user to repeat.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "audio",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "language_hint",
+                  "value": "",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "optional, e.g. hi-IN; omit for auto-detect"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/voice/transcribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "voice",
+                    "transcribe"
+                  ]
+                },
+                "description": "Send the recording (stop after 1.5 s silence or 15 s). Any common format: webm, m4a, mp3, wav, ogg. Show `transcript` as editable text; auto-submit it to /query after 2 s unless edited. Pass `language` on to /query. `error: \"unclear_speech\"` means nothing was heard: ask the user to repeat.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "audio",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "language_hint",
+                      "value": "",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "optional, e.g. hi-IN; omit for auto-detect"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"transcript\": \"Mera PAN number kya hai?\",\n  \"language\": \"hi-IN\",\n  \"confidence\": 1.0\n}"
+            },
+            {
+              "name": "200 Unclear",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/voice/transcribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "voice",
+                    "transcribe"
+                  ]
+                },
+                "description": "Send the recording (stop after 1.5 s silence or 15 s). Any common format: webm, m4a, mp3, wav, ogg. Show `transcript` as editable text; auto-submit it to /query after 2 s unless edited. Pass `language` on to /query. `error: \"unclear_speech\"` means nothing was heard: ask the user to repeat.",
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "audio",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "language_hint",
+                      "value": "",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "optional, e.g. hi-IN; omit for auto-detect"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"transcript\": \"\",\n  \"language\": null,\n  \"confidence\": null,\n  \"error\": \"unclear_speech\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Speak answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/voice/speak",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "voice",
+                "speak"
+              ]
+            },
+            "description": "Text-to-speech. Send the query response's `speakable_text` (never `answer_text`) and `language`. Returns audio/mpeg bytes: play them with an <audio> element / blob URL. Skip when voice is disabled in settings or `speakable_text` is empty. Text containing a PAN/Aadhaar number is refused with 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Saturday PVR Forum Mall ya Sunday INOX Garuda Mall?\",\n  \"language\": \"hi-IN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Retrieve",
+      "item": [
+        {
+          "name": "Query",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/query",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "query"
+              ]
+            },
+            "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "medium: choose one",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_93cb059fdf70\",\n  \"session_id\": \"ses_e10beac51917\",\n  \"band\": \"medium\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"movie\",\n    \"doc_types\": [\n      \"movie_ticket\"\n    ],\n    \"doc_type\": \"movie_ticket\",\n    \"date_from\": \"2026-12-05\",\n    \"date_to\": \"2026-12-06\",\n    \"entities\": []\n  },\n  \"results\": [\n    {\n      \"item\": {\n        \"id\": \"itm_c4787272f90e\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 37265,\n        \"source\": \"whatsapp\",\n        \"context\": \"Saturday movie with Riya\",\n        \"created_at\": \"2026-11-28T05:46:16.423000+00:00\",\n        \"doc_type\": \"movie_ticket\",\n        \"title\": \"The Last Monsoon – PVR Forum, Sat 7:30 PM\",\n        \"summary\": \"Movie ticket for 2 seats at PVR Forum Mall on Saturday evening.\",\n        \"tags\": [\n          \"movie\",\n          \"pvr\",\n          \"weekend\",\n          \"tickets\"\n        ],\n        \"event_date\": \"2026-12-05T19:30:00+05:30\",\n        \"fields\": [\n          {\n            \"key\": \"movie\",\n            \"label\": \"Movie\",\n            \"value\": \"The Last Monsoon\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"theatre\",\n            \"label\": \"Theatre\",\n            \"value\": \"PVR Forum Mall, Koramangala\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"date\",\n            \"label\": \"Date\",\n            \"value\": \"Sat, 05 Dec 2026\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"time\",\n            \"label\": \"Time\",\n            \"value\": \"7:30 PM\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"seats\",\n            \"label\": \"Seats\",\n            \"value\": \"H7, H8\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"booking_id\",\n            \"label\": \"Booking ID\",\n            \"value\": \"PVR8823411\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/file\",\n        \"error\": null\n      },\n      \"score\": 100,\n      \"matched_fields\": [\n        \"doc_type\",\n        \"event_date\"\n      ]\n    },\n    {\n      \"item\": {\n        \"id\": \"itm_2b8d14df896d\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 32825,\n        \"source\": \"whatsapp\",\n        \"context\": null,\n        \"created_at\": \"2026-11-29T02:46:16.423000+00:00\",\n        \"doc_type\": \"movie_ticket\",\n        \"title\": \"Kesari Nights – INOX Garuda, Sun 4:15 PM\",\n        \"summary\": \"Movie ticket for 2 seats at INOX Garuda Mall on Sunday afternoon.\",\n        \"tags\": [\n          \"movie\",\n          \"inox\",\n          \"weekend\",\n          \"tickets\"\n        ],\n        \"event_date\": \"2026-12-06T16:15:00+05:30\",\n        \"fields\": [\n          {\n            \"key\": \"movie\",\n            \"label\": \"Movie\",\n            \"value\": \"Kesari Nights\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"theatre\",\n            \"label\": \"Theatre\",\n            \"value\": \"INOX Garuda Mall, MG Road\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"date\",\n            \"label\": \"Date\",\n            \"value\": \"Sun, 06 Dec 2026\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"time\",\n            \"label\": \"Time\",\n            \"value\": \"4:15 PM\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"seats\",\n            \"label\": \"Seats\",\n            \"value\": \"F11, F12\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"booking_id\",\n            \"label\": \"Booking ID\",\n            \"value\": \"INX5527310\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_2b8d14df896d/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_2b8d14df896d/file\",\n        \"error\": null\n      },\n      \"score\": 100,\n      \"matched_fields\": [\n        \"doc_type\",\n        \"event_date\"\n      ]\n    }\n  ],\n  \"answer_text\": \"Saturday PVR Forum Mall ya Sunday INOX Garuda Mall?\",\n  \"speakable_text\": \"Saturday PVR Forum Mall ya Sunday INOX Garuda Mall?\",\n  \"reason\": null\n}"
+            },
+            {
+              "name": "high: single match",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_08ced3c9c85f\",\n  \"session_id\": \"ses_4e3b3d422226\",\n  \"band\": \"high\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"movie\",\n    \"doc_types\": [\n      \"movie_ticket\"\n    ],\n    \"doc_type\": \"movie_ticket\",\n    \"date_from\": \"2026-12-05\",\n    \"date_to\": \"2026-12-05\",\n    \"entities\": []\n  },\n  \"results\": [\n    {\n      \"item\": {\n        \"id\": \"itm_c4787272f90e\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 37265,\n        \"source\": \"whatsapp\",\n        \"context\": \"Saturday movie with Riya\",\n        \"created_at\": \"2026-11-28T05:46:16.423000+00:00\",\n        \"doc_type\": \"movie_ticket\",\n        \"title\": \"The Last Monsoon – PVR Forum, Sat 7:30 PM\",\n        \"summary\": \"Movie ticket for 2 seats at PVR Forum Mall on Saturday evening.\",\n        \"tags\": [\n          \"movie\",\n          \"pvr\",\n          \"weekend\",\n          \"tickets\"\n        ],\n        \"event_date\": \"2026-12-05T19:30:00+05:30\",\n        \"fields\": [\n          {\n            \"key\": \"movie\",\n            \"label\": \"Movie\",\n            \"value\": \"The Last Monsoon\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"theatre\",\n            \"label\": \"Theatre\",\n            \"value\": \"PVR Forum Mall, Koramangala\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"date\",\n            \"label\": \"Date\",\n            \"value\": \"Sat, 05 Dec 2026\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"time\",\n            \"label\": \"Time\",\n            \"value\": \"7:30 PM\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"seats\",\n            \"label\": \"Seats\",\n            \"value\": \"H7, H8\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"booking_id\",\n            \"label\": \"Booking ID\",\n            \"value\": \"PVR8823411\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/file\",\n        \"error\": null\n      },\n      \"score\": 100,\n      \"matched_fields\": [\n        \"doc_type\",\n        \"event_date\"\n      ]\n    }\n  ],\n  \"answer_text\": \"Yeh raha aapka movie ticket.\",\n  \"speakable_text\": \"Yeh raha aapka movie ticket.\",\n  \"reason\": null\n}"
+            },
+            {
+              "name": "high: sensitive (PAN shown, not spoken)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_510453be3d0c\",\n  \"session_id\": \"ses_07c500cdd92a\",\n  \"band\": \"high\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"pan\",\n    \"doc_types\": [\n      \"pan_card\"\n    ],\n    \"doc_type\": \"pan_card\",\n    \"date_from\": null,\n    \"date_to\": null,\n    \"entities\": []\n  },\n  \"results\": [\n    {\n      \"item\": {\n        \"id\": \"itm_d6b1d0cb2ee0\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 33647,\n        \"source\": \"gallery\",\n        \"context\": \"My PAN card\",\n        \"created_at\": \"2026-10-21T05:46:16.423000+00:00\",\n        \"doc_type\": \"pan_card\",\n        \"title\": \"PAN card – Rahul Sharma\",\n        \"summary\": \"Income Tax PAN card for Rahul Sharma.\",\n        \"tags\": [\n          \"pan\",\n          \"id\",\n          \"tax\",\n          \"kyc\"\n        ],\n        \"event_date\": null,\n        \"fields\": [\n          {\n            \"key\": \"name\",\n            \"label\": \"Name\",\n            \"value\": \"Rahul Sharma\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"father_name\",\n            \"label\": \"Father's name\",\n            \"value\": \"Suresh Sharma\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"dob\",\n            \"label\": \"Date of birth\",\n            \"value\": \"14/08/1994\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"pan_number\",\n            \"label\": \"PAN\",\n            \"value\": \"ABCPS1234K\",\n            \"sensitive\": true,\n            \"masked_value\": \"••••••234K\"\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_d6b1d0cb2ee0/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_d6b1d0cb2ee0/file\",\n        \"error\": null\n      },\n      \"score\": 100,\n      \"matched_fields\": [\n        \"doc_type\"\n      ]\n    }\n  ],\n  \"answer_text\": \"Aapka PAN card screen par hai.\",\n  \"speakable_text\": \"Aapka PAN card screen par hai.\",\n  \"reason\": null\n}"
+            },
+            {
+              "name": "follow-up in same session",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_542808ceb822\",\n  \"session_id\": \"ses_e10beac51917\",\n  \"band\": \"high\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"Saturday wala\",\n    \"doc_types\": [],\n    \"doc_type\": null,\n    \"date_from\": \"2026-12-05\",\n    \"date_to\": \"2026-12-05\",\n    \"entities\": []\n  },\n  \"results\": [\n    {\n      \"item\": {\n        \"id\": \"itm_c4787272f90e\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 37265,\n        \"source\": \"whatsapp\",\n        \"context\": \"Saturday movie with Riya\",\n        \"created_at\": \"2026-11-28T05:46:16.423000+00:00\",\n        \"doc_type\": \"movie_ticket\",\n        \"title\": \"The Last Monsoon – PVR Forum, Sat 7:30 PM\",\n        \"summary\": \"Movie ticket for 2 seats at PVR Forum Mall on Saturday evening.\",\n        \"tags\": [\n          \"movie\",\n          \"pvr\",\n          \"weekend\",\n          \"tickets\"\n        ],\n        \"event_date\": \"2026-12-05T19:30:00+05:30\",\n        \"fields\": [\n          {\n            \"key\": \"movie\",\n            \"label\": \"Movie\",\n            \"value\": \"The Last Monsoon\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"theatre\",\n            \"label\": \"Theatre\",\n            \"value\": \"PVR Forum Mall, Koramangala\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"date\",\n            \"label\": \"Date\",\n            \"value\": \"Sat, 05 Dec 2026\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"time\",\n            \"label\": \"Time\",\n            \"value\": \"7:30 PM\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"seats\",\n            \"label\": \"Seats\",\n            \"value\": \"H7, H8\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"booking_id\",\n            \"label\": \"Booking ID\",\n            \"value\": \"PVR8823411\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_c4787272f90e/file\",\n        \"error\": null\n      },\n      \"score\": 86,\n      \"matched_fields\": [\n        \"event_date\"\n      ]\n    }\n  ],\n  \"answer_text\": \"Yeh raha aapka movie ticket.\",\n  \"speakable_text\": \"Yeh raha aapka movie ticket.\",\n  \"reason\": null\n}"
+            },
+            {
+              "name": "low: no items of type",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_c6616a3dfee9\",\n  \"session_id\": \"ses_f6c975ca09ff\",\n  \"band\": \"low\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"train\",\n    \"doc_types\": [\n      \"train_ticket\"\n    ],\n    \"doc_type\": \"train_ticket\",\n    \"date_from\": null,\n    \"date_to\": null,\n    \"entities\": []\n  },\n  \"results\": [],\n  \"answer_text\": \"Koi train ticket save nahi hai.\",\n  \"speakable_text\": \"Koi train ticket save nahi hai.\",\n  \"reason\": \"no_items_of_type\"\n}"
+            },
+            {
+              "name": "low: unclear speech",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query"
+                  ]
+                },
+                "description": "The core call. Pass `session_id` from the previous response to continue a conversation (null starts a new one).\n\n**band**\n- `high`: one result. Show its original file prominently + facts; speak `speakable_text`.\n- `medium`: up to 3 results; ask the user to pick (voice or tap). A spoken pick is just another /query with the same `session_id`.\n- `low`: no results; show `answer_text`. `reason` is one of no_items_of_type, no_match, still_processing, unclear_speech.\n\n`score` (0–100) feeds the \"92% match\" label when settings.show_confidence is true. `answer_text`/`speakable_text` are ≤ 15 words in the user's language.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Is weekend ki movie ka ticket dikhao\",\n  \"session_id\": null,\n  \"language\": \"hi-IN\",\n  \"input_mode\": \"voice\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_be74edb04682\",\n  \"session_id\": \"ses_25c8c54c9ed4\",\n  \"band\": \"low\",\n  \"language\": \"en-IN\",\n  \"normalized_query\": {\n    \"text\": \"\",\n    \"doc_types\": [],\n    \"doc_type\": null,\n    \"date_from\": null,\n    \"date_to\": null,\n    \"entities\": []\n  },\n  \"results\": [],\n  \"answer_text\": \"Sorry, I didn't catch that. Please repeat.\",\n  \"speakable_text\": \"Sorry, I didn't catch that. Please repeat.\",\n  \"reason\": \"unclear_speech\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set('queryId', r.query_id);",
+                  "pm.collectionVariables.set('sessionId', r.session_id);",
+                  "if (r.results && r.results.length) pm.collectionVariables.set('resultItemId', r.results[0].item.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Not this (next match)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/query/{{queryId}}/next",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "{{queryId}}",
+                "next"
+              ]
+            },
+            "description": "User rejected a result: returns the next best candidate from the same query (same response shape as /query). Records a `rejected` action in History.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rejected_item_id\": \"{{resultItemId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/query/{{queryId}}/next",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "query",
+                    "{{queryId}}",
+                    "next"
+                  ]
+                },
+                "description": "User rejected a result: returns the next best candidate from the same query (same response shape as /query). Records a `rejected` action in History.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rejected_item_id\": \"{{resultItemId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"query_id\": \"qry_93cb059fdf70\",\n  \"session_id\": \"ses_e10beac51917\",\n  \"language\": \"hi-IN\",\n  \"normalized_query\": {\n    \"text\": \"movie\",\n    \"doc_types\": [\n      \"movie_ticket\"\n    ],\n    \"doc_type\": \"movie_ticket\",\n    \"date_from\": \"2026-12-05\",\n    \"date_to\": \"2026-12-06\",\n    \"entities\": []\n  },\n  \"band\": \"high\",\n  \"results\": [\n    {\n      \"item\": {\n        \"id\": \"itm_2b8d14df896d\",\n        \"status\": \"ready\",\n        \"kind\": \"image\",\n        \"mime_type\": \"image/png\",\n        \"size_bytes\": 32825,\n        \"source\": \"whatsapp\",\n        \"context\": null,\n        \"created_at\": \"2026-11-29T02:46:16.423000+00:00\",\n        \"doc_type\": \"movie_ticket\",\n        \"title\": \"Kesari Nights – INOX Garuda, Sun 4:15 PM\",\n        \"summary\": \"Movie ticket for 2 seats at INOX Garuda Mall on Sunday afternoon.\",\n        \"tags\": [\n          \"movie\",\n          \"inox\",\n          \"weekend\",\n          \"tickets\"\n        ],\n        \"event_date\": \"2026-12-06T16:15:00+05:30\",\n        \"fields\": [\n          {\n            \"key\": \"movie\",\n            \"label\": \"Movie\",\n            \"value\": \"Kesari Nights\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"theatre\",\n            \"label\": \"Theatre\",\n            \"value\": \"INOX Garuda Mall, MG Road\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"date\",\n            \"label\": \"Date\",\n            \"value\": \"Sun, 06 Dec 2026\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"time\",\n            \"label\": \"Time\",\n            \"value\": \"4:15 PM\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"seats\",\n            \"label\": \"Seats\",\n            \"value\": \"F11, F12\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          },\n          {\n            \"key\": \"booking_id\",\n            \"label\": \"Booking ID\",\n            \"value\": \"INX5527310\",\n            \"sensitive\": false,\n            \"masked_value\": null\n          }\n        ],\n        \"checklist\": null,\n        \"bullets\": null,\n        \"text\": null,\n        \"url\": null,\n        \"supersedes_item_id\": null,\n        \"superseded_by\": null,\n        \"thumbnail_url\": \"https://tijori-backend.vercel.app/api/items/itm_2b8d14df896d/thumbnail\",\n        \"file_url\": \"https://tijori-backend.vercel.app/api/items/itm_2b8d14df896d/file\",\n        \"error\": null\n      },\n      \"score\": 100,\n      \"matched_fields\": []\n    }\n  ],\n  \"answer_text\": \"Shayad yeh: Sunday INOX Garuda Mall?\",\n  \"speakable_text\": \"Shayad yeh: Sunday INOX Garuda Mall?\",\n  \"reason\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/query/{{queryId}}/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "{{queryId}}",
+                "feedback"
+              ]
+            },
+            "description": "Log what the user did with a result, for History. action: selected | rejected | opened | copied | shared. 204.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item_id\": \"{{resultItemId}}\",\n  \"action\": \"copied\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "History",
+      "item": [
+        {
+          "name": "List sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "History icon: past retrieval sessions, most recent first."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sessions?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "sessions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "History icon: past retrieval sessions, most recent first."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"sessions\": [\n    {\n      \"id\": \"ses_25c8c54c9ed4\",\n      \"started_at\": \"2026-11-30T06:19:01.877000+00:00\",\n      \"updated_at\": \"2026-11-30T06:19:01.877000+00:00\",\n      \"first_query\": \"\",\n      \"turn_count\": 1\n    },\n    {\n      \"id\": \"ses_f6c975ca09ff\",\n      \"started_at\": \"2026-11-30T06:19:01.681000+00:00\",\n      \"updated_at\": \"2026-11-30T06:19:01.681000+00:00\",\n      \"first_query\": \"Train ticket dikhao\",\n      \"turn_count\": 1\n    }\n  ],\n  \"next_cursor\": \"2026-11-30T06:19:01.681000+00:00\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions/{{sessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions",
+                "{{sessionId}}"
+              ]
+            },
+            "description": "All turns in a session with their bands, scores, shown results and user actions."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sessions/{{sessionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "sessions",
+                    "{{sessionId}}"
+                  ]
+                },
+                "description": "All turns in a session with their bands, scores, shown results and user actions."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"ses_e10beac51917\",\n  \"started_at\": \"2026-11-30T06:19:00.497000+00:00\",\n  \"turns\": [\n    {\n      \"query_id\": \"qry_93cb059fdf70\",\n      \"text\": \"Is weekend ki movie ka ticket dikhao\",\n      \"language\": \"hi-IN\",\n      \"band\": \"medium\",\n      \"answer_text\": \"Saturday PVR Forum Mall ya Sunday INOX Garuda Mall?\",\n      \"reason\": null,\n      \"results\": [\n        {\n          \"item_id\": \"itm_c4787272f90e\",\n          \"title\": \"The Last Monsoon – PVR Forum, Sat 7:30 PM\",\n          \"score\": 100\n        },\n        {\n          \"item_id\": \"itm_2b8d14df896d\",\n          \"title\": \"Kesari Nights – INOX Garuda, Sun 4:15 PM\",\n          \"score\": 100\n        }\n      ],\n      \"actions\": [\n        {\n          \"item_id\": \"itm_c4787272f90e\",\n          \"action\": \"rejected\",\n          \"at\": \"2026-11-30T06:19:01.942000+00:00\"\n        },\n        {\n          \"item_id\": \"itm_2b8d14df896d\",\n          \"action\": \"selected\",\n          \"at\": \"2026-11-30T06:19:02.011000+00:00\"\n        }\n      ],\n      \"created_at\": \"2026-11-30T06:19:00.497000+00:00\"\n    },\n    {\n      \"query_id\": \"qry_542808ceb822\",\n      \"text\": \"Saturday wala\",\n      \"language\": \"hi-IN\",\n      \"band\": \"high\",\n      \"answer_text\": \"Yeh raha aapka movie ticket.\",\n      \"reason\": null,\n      \"results\": [\n        {\n          \"item_id\": \"itm_c4787272f90e\",\n          \"title\": \"The Last Monsoon – PVR Forum, Sat 7:30 PM\",\n          \"score\": 86\n        }\n      ],\n      \"actions\": [],\n      \"created_at\": \"2026-11-30T06:19:00.868000+00:00\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "New session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessions"
+              ]
+            },
+            "description": "Optional: start an empty conversation (e.g. a \"New chat\" button)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('sessionId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "item": [
+        {
+          "name": "Get settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings"
+              ]
+            },
+            "description": "Load on app start."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/settings",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "settings"
+                  ]
+                },
+                "description": "Load on app start."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"voice_enabled\": true,\n  \"show_confidence\": true,\n  \"preferred_language\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update settings",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings"
+              ]
+            },
+            "description": "Send only the fields that change. Returns all settings.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voice_enabled\": true,\n  \"show_confidence\": true,\n  \"preferred_language\": \"hi-IN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Dev & health",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "description": "Liveness check."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "health"
+                  ]
+                },
+                "description": "Liveness check."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Integration status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dev/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dev",
+                "status"
+              ]
+            },
+            "description": "Which services are configured and working."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/dev/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "dev",
+                    "status"
+                  ]
+                },
+                "description": "Which services are configured and working."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"mongodb\": \"ok\",\n  \"vector_index\": \"READY\",\n  \"storage\": \"r2\",\n  \"worker\": \"inline (serverless)\",\n  \"gemini\": \"configured\",\n  \"sarvam\": \"configured\",\n  \"items\": 18,\n  \"pending_jobs\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Seed demo data",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dev/seed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dev",
+                "seed"
+              ]
+            },
+            "description": "Resets the demo vault to the 18 demo items (6 scenarios + second Sunday ticket + 10 unrelated). `reset: true` deletes existing items and history first.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reset\": true,\n  \"process_with_ai\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Process queued items",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Admin-Key",
+                "value": "{{adminKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dev/run-jobs?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dev",
+                "run-jobs"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Safety net: processes anything still queued. Normally not needed (polling Get item processes it)."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://tijori-backend.vercel.app"
+    },
+    {
+      "key": "itemId",
+      "value": "itm_f6285bd4add3"
+    },
+    {
+      "key": "queryId",
+      "value": "qry_93cb059fdf70"
+    },
+    {
+      "key": "sessionId",
+      "value": "ses_e10beac51917"
+    },
+    {
+      "key": "resultItemId",
+      "value": "itm_c4787272f90e"
+    },
+    {
+      "key": "fileKey",
+      "value": ""
+    },
+    {
+      "key": "uploadUrl",
+      "value": ""
+    },
+    {
+      "key": "adminKey",
+      "value": "",
+      "description": "ADMIN_KEY from backend/.env (do not commit a value)"
+    }
+  ]
+}

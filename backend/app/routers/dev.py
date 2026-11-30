@@ -1,13 +1,14 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.ai import gemini
 from app.config import get_settings
 from app.db import get_db
 from app.schemas import SeedRequest
+from app.security import require_admin
 from app.seed import seed
 from app.storage import R2Storage, get_storage
 
-router = APIRouter(tags=["demo"])
+router = APIRouter(tags=["demo"], dependencies=[Depends(require_admin)])
 
 
 @router.post("/dev/seed")

@@ -24,8 +24,10 @@ cp .env.example .env                   # then fill in the keys (instructions ins
 Then:
 
 ```bash
-curl localhost:8000/api/dev/status                       # which keys/integrations are working
-curl -XPOST localhost:8000/api/dev/seed -H 'content-type: application/json' -d '{}'   # load demo data
+export ADMIN_KEY=$(grep ^ADMIN_KEY= .env | cut -d= -f2-)  # /api/dev/* needs it once set
+curl localhost:8000/api/dev/status -H "X-Admin-Key: $ADMIN_KEY"   # which integrations work
+curl -XPOST localhost:8000/api/dev/seed -H "X-Admin-Key: $ADMIN_KEY" \
+     -H 'content-type: application/json' -d '{}'   # load demo data
 curl -XPOST localhost:8000/api/query -H 'content-type: application/json' \
      -d '{"text":"Kal ki flight ka boarding pass"}'
 ```
@@ -80,6 +82,26 @@ without Sarvam the `/voice` endpoints return 503.
 | POST | `/api/dev/seed` | Demo data (`{"reset": true, "process_with_ai": false}`) |
 | GET | `/api/dev/status` | Integration health |
 
+## Protection (until per-user sign-in)
+
+There is no sign-in yet: every request acts as `DEMO_USER_ID`. Two interim guards (`app/security.py`):
+
+- **Admin key.** `/api/dev/*` (seed, run-jobs, status) requires `X-Admin-Key: <ADMIN_KEY>`. Without
+  `ADMIN_KEY` these endpoints work locally but are refused on Vercel. Never put the key in the app.
+- **Per-IP rate limits**, counted in MongoDB (`rate_limits`, auto-expiring) so they hold across Vercel
+  instances. Over the limit → `429 {"detail": {"error": "rate_limited", "retry_after": s}}` + `Retry-After`.
+
+| Bucket | Endpoints | Per minute | Per day |
+|---|---|---|---|
+| voice | `/voice/transcribe`, `/voice/speak` | 30 | 300 |
+| upload | `/items/upload-url`, `POST /items`, `/items/upload` | 20 | 200 |
+| query | `/query`, `/query/{id}/next` | 60 | 1,500 |
+| write | delete, feedback, settings, new session | 60 | 1,000 |
+| read | lists, item, file, thumbnail, sessions, settings | 240 | 10,000 |
+
+Requests with a valid admin key skip the limits. Anyone can still read or delete the demo vault through
+the normal endpoints; per-user sign-in is what fixes that.
+
 ## Deploy to Vercel
 
 Secrets never go in git: `backend/.env` is gitignored, `backend/.vercelignore` keeps it out of
@@ -110,8 +132,9 @@ R2 is required on Vercel (its filesystem is read-only). In Atlas → Network Acc
 
 ```bash
 vercel --prod                      # from backend/, or push to main (GitHub Action)
-curl https://<your-backend>.vercel.app/api/dev/status
-curl -XPOST https://<your-backend>.vercel.app/api/dev/seed -H 'content-type: application/json' -d '{}'
+curl https://<your-backend>.vercel.app/api/dev/status -H "X-Admin-Key: $ADMIN_KEY"
+curl -XPOST https://<your-backend>.vercel.app/api/dev/seed -H "X-Admin-Key: $ADMIN_KEY" \
+     -H 'content-type: application/json' -d '{}'
 ```
 
 For GitHub Actions deploys, add the repo secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and

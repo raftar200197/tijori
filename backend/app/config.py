@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     demo_user_id: str = "demo"
     timezone: str = "Asia/Kolkata"
     max_upload_bytes: int = 5 * 1024 * 1024
+    # Required header X-Admin-Key for /api/dev/*. Empty: dev endpoints work locally, refused on Vercel.
+    admin_key: str = ""
+    rate_limit_enabled: bool = True
 
     # MongoDB Atlas
     mongodb_uri: str = ""

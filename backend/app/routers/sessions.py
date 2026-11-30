@@ -1,4 +1,6 @@
 from fastapi import APIRouter, HTTPException
+from fastapi import Depends
+from app.security import rate_limit
 
 from app.config import get_settings
 from app.db import get_db
@@ -11,7 +13,7 @@ def _iso(dt):
     return dt.isoformat() if dt else None
 
 
-@router.get("/sessions")
+@router.get("/sessions", dependencies=[Depends(rate_limit("read"))])
 async def list_sessions(cursor: str | None = None, limit: int = 20):
     from datetime import datetime
 
@@ -32,7 +34,7 @@ async def list_sessions(cursor: str | None = None, limit: int = 20):
     }
 
 
-@router.post("/sessions", status_code=201)
+@router.post("/sessions", status_code=201, dependencies=[Depends(rate_limit("write"))])
 async def create_session():
     now = utcnow()
     sid = new_id("ses")
@@ -41,7 +43,7 @@ async def create_session():
     return {"id": sid, "started_at": _iso(now)}
 
 
-@router.get("/sessions/{session_id}")
+@router.get("/sessions/{session_id}", dependencies=[Depends(rate_limit("read"))])
 async def get_session(session_id: str):
     db = get_db()
     s = await db.sessions.find_one({"_id": session_id, "user_id": get_settings().demo_user_id})

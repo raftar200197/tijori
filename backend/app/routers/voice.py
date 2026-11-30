@@ -1,10 +1,11 @@
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 from app.ai import sarvam
 from app.schemas import SpeakRequest
+from app.security import rate_limit
 from app.services.sensitive import AADHAAR_RE, PAN_RE
 
-router = APIRouter(tags=["voice"])
+router = APIRouter(tags=["voice"], dependencies=[Depends(rate_limit("voice"))])
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
 
