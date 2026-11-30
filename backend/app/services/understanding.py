@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta
 TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"boarding\s*pass|ಬೋರ್ಡಿಂಗ್|బోర్డింగ్|बोर्डिंग", ["boarding_pass", "flight_ticket"]),
     (r"\bflight|\bplane\b|\bairline|\bindigo\b|\bvistara\b|air\s*india|ಫ್ಲೈಟ್|ఫ్లైట్|फ्लाइट", ["flight_ticket", "boarding_pass"]),
+    (r"\btrains?\b.*\b(options?|fares?|schedules?|timings?|search|kiraya)\b|\b(options?|fares?|schedules?|timings?)\b.*\btrains?\b",
+     ["train_search"]),
     (r"\btrain\b|\birctc\b|\brailway|ರೈಲು|రైలు|ट्रेन", ["train_ticket"]),
     (r"\bbus\b", ["bus_ticket"]),
     (r"\bmovie|\bfilm\b|\bcinema|\bpvr\b|\binox\b|\bpicture\b|ಸಿನಿಮಾ|సినిమా|फिल्म|मूवी", ["movie_ticket"]),
@@ -24,9 +26,10 @@ TYPE_RULES: list[tuple[str, list[str]]] = [
     (r"wi-?fi|\brouter\b|वाईफाई", ["wifi"]),
     (r"password|पासवर्ड", ["wifi", "credentials"]),
     (r"prescription|\bdawa|\bdawai|medicine", ["prescription"]),
-    (r"\bbill\b|invoice", ["bill"]),
+    (r"challan|\bitr\b|income\s*tax|tax\s*(paid|payment|receipt)|tax\s*bhara", ["tax_challan"]),
+    (r"\bbill\b|invoice", ["invoice", "bill"]),
     (r"receipt", ["receipt"]),
-    (r"insurance", ["insurance"]),
+    (r"insurance|\bpolicy\b|\bbima\b", ["insurance"]),
     (r"warranty", ["warranty"]),
     (r"recipe", ["recipe"]),
 ]

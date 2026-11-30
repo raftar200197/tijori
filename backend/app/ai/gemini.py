@@ -68,19 +68,26 @@ Now: {now} ({tz}). Source app: {source}. User's note about it: {context}
 Return exactly this JSON shape:
 {{
   "doc_type": one of {doc_types},
-  "title": "meaningful title, max 60 chars, include key specifics (e.g. 'Dune 3 – PVR Forum, Sat 7:30 PM')",
+  "title": "meaningful title, max 90 chars: what it is + what it is for + key specifics (e.g. 'Plumbing invoice for shower head & jet spray repair', 'Dune 3 – PVR Forum, Sat 7:30 PM')",
   "summary": "1–2 sentences",
   "tags": ["3 to 6 lowercase tags"],
-  "event_date": "ISO 8601 datetime with offset when the thing happens/is valid (show, flight departure, due date), else null",
-  "fields": [{{"key": "snake_case", "label": "Human label", "value": "exact value as written", "sensitive": true|false}}],
+  "event_date": "ISO 8601 datetime with offset when the thing happens/is valid (show, flight departure, due date, policy expiry, journey date), else null",
+  "fields": [{{"key": "snake_case", "label": "Human label", "value": "value as written", "sensitive": true|false}}],
   "checklist": [{{"text": "item", "done": false}}] or null (only for lists such as groceries),
   "bullets": ["3 to 5 short bullet points"] or null (only for whiteboards / meeting notes / long notes),
   "ref_ids": {{"pnr": null, "flight": null, "booking_id": null}},
   "extracted_text": "all readable text, verbatim, max 3000 chars"
 }}
 
-Rules:
-- Use EXACTLY these field keys for these types (no other fields for them):
+FIELDS — be COMPLETE, not brief. A missing fact cannot be searched later. Capture every fact a person might
+ask about: line items with prices, quantities, subtotal and each tax (CGST, SGST, IGST), totals, warranty,
+payment mode, every reference number (invoice, policy, challan, CIN, BSR, UTR, bank reference), coverage and
+exclusions, deductibles, how to claim, fares per class with availability, durations, days of operation, search
+or issue timestamps, links. Combine repeating rows into one field value, e.g.
+items = "Shower (₹720.34), HF Gun Major (₹550.85)". Up to 30 fields. Never invent values.
+Value formats: dates "Wed, 25 Nov 2026"; money "₹1,500.00" as printed; times "08:00".
+
+Use EXACTLY these keys for these types (contract; no other fields for them):
     movie_ticket:  movie, theatre, date, time, seats, booking_id
     pan_card:      name, pan (sensitive), dob
     flight_ticket: flight, route, departure, pnr
@@ -91,10 +98,35 @@ Rules:
   Formats: flight = carrier code + number as printed, e.g. "6E-512"; route = "BLR → DEL";
   departure = "Tue, 01 Dec 2026, 06:10"; boarding = boarding time "05:30"; pnr = booking reference
   in capitals. Use the same flight and pnr values on a ticket and its boarding pass.
-- Other types: extract every useful key fact as a snake_case field (names, numbers, dates, places, IDs).
-  Resumes: name, email, phone, current role, education, experience, skills, languages.
-- sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank/card numbers.
-- A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card". A job opening or hiring post is "job_posting".
+
+Use these keys first for these types (add more fields for any other facts present):
+    invoice:       store, location, invoice_no, date, items, subtotal, cgst, sgst, igst, total, payment_mode,
+                   warranty, store_gstin, store_phone
+    tax_challan:   document, name, pan (sensitive), assessment_year, financial_year, tax_type, paid_for, amount,
+                   tax, interest, date_of_deposit, mode_of_payment, bank, cin, bank_reference_no, bsr_code,
+                   challan_no
+    insurance:     insurer, policy_type, policy_number, owner, insured_item (e.g. "KTM Adventure (373cc, Petrol,
+                   2021)"), registration_no, chassis_number, policy_start, policy_expiry, insured_value_idv,
+                   premium_paid, payment_date, covers, compulsory_deductible, how_to_claim
+    job_posting:   platform, shared_by, original_post_by, company, role, team, role_focus, apply_link,
+                   job_listing, posted, url
+    train_search:  journey_date, status, searched_on, then per route r and train n:
+                   route_<r> ("From to To"), route_<r>_train_<n> ("Name (number), From HH:MM to To HH:MM,
+                   duration, days it runs"), route_<r>_train_<n>_fares ("3A ₹1,070 (AVL 3), 2A ₹1,470 (WL 48)")
+    train_ticket:  train, pnr, journey_date, from, to, departure, arrival, class, coach, seats, passengers, fare
+    resume:        name, email, phone, current_role, education, experience, skills, languages
+
+Document types:
+- A boarding pass is "boarding_pass", not "flight_ticket". A CV / resume / biodata is "resume", not "id_card".
+  A job opening or hiring post is "job_posting". A shop/service bill or tax invoice is "invoice".
+  An income-tax challan / tax payment receipt is "tax_challan".
+- A ticket is only "train_ticket" / "flight_ticket" / "movie_ticket" if it is BOOKED (has a PNR, booking ID or
+  seats assigned). Screenshots of search results, schedules or fare lists are "train_search" (status:
+  "Search results, not booked").
+
+Other rules:
+- sensitive=true for passwords, PINs, OTPs, PAN numbers, Aadhaar numbers, bank account and card numbers.
+- Links shared from an app: platform = the site (LinkedIn, Instagram, YouTube…); keep every URL in the text.
 - Use the user's note to fill gaps (e.g. who sent it, what it is for). Resolve relative dates against Now.
 - Handwriting: read carefully; keep the original language/script of list items.
 """

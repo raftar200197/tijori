@@ -76,3 +76,16 @@ def test_job_posting_type():
     assert detect_doc_types("DoorDash job post") == ["job_posting"]
     assert detect_doc_types("LinkedIn wali job opening") == ["job_posting"]
     assert detect_doc_types("Priyanka ka CV dikhao") == ["resume"]
+
+
+def test_new_types_rules_and_aliases():
+    from app.services.doctypes import normalize
+    from app.services.understanding import detect_doc_types
+    assert detect_doc_types("plumbing ka bill dikhao")[:1] == ["invoice"]
+    assert detect_doc_types("income tax challan")[0] == "tax_challan"
+    assert detect_doc_types("kitna tax bhara tha") == ["tax_challan"]
+    assert detect_doc_types("bike insurance policy")[0] == "insurance"
+    assert detect_doc_types("5 Nov ke train options")[0] == "train_search"
+    assert detect_doc_types("Train ticket dikhao") == ["train_ticket"]  # demo: never search results
+    assert normalize("Tax Invoice") == "invoice" and normalize("job-opening") == "job_posting"
+    assert normalize("made_up_type") == "other" and normalize(None) == "other"

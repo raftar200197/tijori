@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime, timezone
 
 from app.config import get_settings
-from app.services.doctypes import label
+from app.services.doctypes import label, normalize
 from app.services.sensitive import is_sensitive_field, mask
 
 
@@ -78,8 +78,8 @@ def apply_extraction(item: dict, ex: dict) -> dict:
                       "done": bool(c.get("done")) if isinstance(c, dict) else False} for c in checklist]
     bullets = [str(b) for b in (ex.get("bullets") or [])][:5] or None
     return {
-        "doc_type": ex.get("doc_type") or "other",
-        "title": (ex.get("title") or label(ex.get("doc_type")))[:80],
+        "doc_type": normalize(ex.get("doc_type")),
+        "title": (ex.get("title") or label(normalize(ex.get("doc_type"))))[:100],
         "summary": ex.get("summary") or "",
         "tags": [str(t).lower() for t in (ex.get("tags") or [])][:6],
         "event_date": parse_dt(ex.get("event_date")),

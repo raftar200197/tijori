@@ -5,6 +5,7 @@ DOC_TYPES: dict[str, str] = {
     "flight_ticket": "flight ticket",
     "boarding_pass": "boarding pass",
     "train_ticket": "train ticket",
+    "train_search": "train search results",
     "bus_ticket": "bus ticket",
     "event_ticket": "event ticket",
     "pan_card": "PAN card",
@@ -19,6 +20,8 @@ DOC_TYPES: dict[str, str] = {
     "wifi": "WiFi details",
     "credentials": "login details",
     "bill": "bill",
+    "invoice": "invoice",
+    "tax_challan": "tax challan",
     "receipt": "receipt",
     "prescription": "prescription",
     "medical_report": "medical report",
@@ -30,6 +33,23 @@ DOC_TYPES: dict[str, str] = {
     "link": "link",
     "other": "item",
 }
+
+
+# Types Gemini sometimes invents, mapped onto ours.
+ALIASES: dict[str, str] = {
+    "tax_invoice": "invoice", "sales_invoice": "invoice", "gst_invoice": "invoice",
+    "tax_receipt": "tax_challan", "challan": "tax_challan", "income_tax_challan": "tax_challan",
+    "insurance_policy": "insurance", "vehicle_insurance": "insurance",
+    "job_post": "job_posting", "job_opening": "job_posting", "job": "job_posting",
+    "train_schedule": "train_search", "train_search_results": "train_search",
+    "cv": "resume", "biodata": "resume",
+}
+
+
+def normalize(doc_type: str | None) -> str:
+    dt = (doc_type or "other").strip().lower().replace(" ", "_").replace("-", "_")
+    dt = ALIASES.get(dt, dt)
+    return dt if dt in DOC_TYPES else "other"
 
 
 def label(doc_type: str | None) -> str:

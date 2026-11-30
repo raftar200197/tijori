@@ -39,6 +39,7 @@ def item_haystack(item: dict) -> str:
     for c in item.get("checklist") or []:
         parts.append(c.get("text", ""))
     parts.extend(item.get("bullets") or [])
+    parts.append((item.get("extracted_text") or "")[:3000])  # facts that didn't become fields
     return " ".join(parts)
 
 
