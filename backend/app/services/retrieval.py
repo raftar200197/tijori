@@ -130,6 +130,32 @@ def _band(scored: list[Scored], u: Understanding) -> tuple[str, list[Scored]]:
     return pick_band(scored)
 
 
+def _key_asked(key: str | None, q_toks: set[str], fact: str | None) -> bool:
+    """A field key the user asked for: a query word ("PAN"), or the parsed fact name ("pan_number" ~ `pan`)."""
+    if not key:
+        return False
+    if key in q_toks:
+        return True
+    return bool(fact) and (key == fact or fact.startswith(key + "_") or key.startswith(fact + "_"))
+
+
+def fact_holders(items: list[dict], u: Understanding, tz) -> tuple[str, list[Scored]] | None:
+    """The vault has no item of the asked type, but the fact may live inside another document ("my PAN number"
+    → the tax challan's `pan` field). Returns (band, shown) from the items holding that field, or None."""
+    if not u.doc_types or any(it.get("doc_type") in u.doc_types for it in items):
+        return None
+    q_toks = set(tokenize(u.text))
+    fact = (u.fact_wanted or "").strip().lower().replace(" ", "_") or None
+    holders = [it for it in items if any(_key_asked(f.get("key"), q_toks, fact) for f in it.get("fields") or [])]
+    if not holders:
+        return None
+    keys = sorted({f.get("key") for it in holders for f in it.get("fields") or []
+                   if _key_asked(f.get("key"), q_toks, fact)})
+    u2 = Understanding(text=u.text, language=u.language, search_text=" ".join(keys), entities=keys)
+    band, shown = pick_band(score_items(holders, u2, {}, tz))
+    return (band, shown) if band != "low" else None
+
+
 async def _conversation(db, user_id: str, session_id: str | None) -> list[dict]:
     """Last 2 turns of the session as {query, reply}; empty when there is no session or the lookup fails."""
     if not session_id:
@@ -173,17 +199,9 @@ async def run_query(db, user_id: str, text: str, language: str | None, session_i
             band, shown = _band(scored, u)
         else:
             band, shown = "low", []
-    if band == "low" and u.doc_types and scored:
-        # No item of the asked type, but the fact may live inside another document
-        # ("my PAN number" → the tax challan's `pan` field).
-        q_toks = set(tokenize(text))
-        holders = [it for it in items if q_toks & {f.get("key") for f in it.get("fields") or []}
-                   and it.get("doc_type") not in u.doc_types]
-        if holders and not await db.items.count_documents(
-                {"user_id": user_id, "status": "ready", "doc_type": {"$in": u.doc_types}}, limit=1):
-            keys = sorted(q_toks & {f.get("key") for it in holders for f in it.get("fields") or []})
-            u2 = Understanding(text=u.text, language=u.language, search_text=" ".join(keys), entities=keys)
-            band, shown = pick_band(score_items(holders, u2, {}, tz))
+    held = fact_holders(items, u, tz)
+    if held is not None:
+        band, shown = held
     reason = await low_reason(db, user_id, u) if band == "low" else None
     # Gemini checks the candidates it is about to describe: up to 3 close ones, so it can narrow a
     # "which one?" to the item actually named, or reject a look-alike ("geyser bill" vs a shower invoice).

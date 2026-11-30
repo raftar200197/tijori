@@ -80,3 +80,31 @@ def test_empty_query_run_query(monkeypatch):
     out = asyncio.run(retrieval.run_query(db, "u1", "  ", None, None))
     assert out["band"] == "low" and out["reason"] == "unclear_speech"
     vec.assert_not_called()
+
+
+def _item(item_id, doc_type, fields=(), text=""):
+    return {"id": item_id, "doc_type": doc_type, "title": text, "summary": text, "event_date": None,
+            "created_at": None, "tags": [], "fields": [{"key": k, "label": k, "value": v, "sensitive": k == "pan"}
+                                                       for k, v in fields]}
+
+
+def test_pan_fact_found_in_another_document_even_when_a_catch_all_scores_medium():
+    """'What's my PAN number?' with no PAN card: the challan holding a `pan` field answers it, even though a
+    catch-all note would otherwise reach medium on type fit alone (the parsed path)."""
+    items = [_item("note", "note", text="PAN number notes on the mom test"),
+             _item("challan", "tax_challan", [("pan", "ABCDE1234F"), ("challan_no", "02145")], "Income tax challan")]
+    u = Understanding(text="What's my PAN number?", parsed=True, doc_types=["pan_card"], ask="fact",
+                      fact_wanted="pan_number")
+    band, shown = retrieval.fact_holders(items, u, TZ)
+    assert band == "high" and [s.item["id"] for s in shown] == ["challan"]
+    # Native-script query: no English word to match, the parsed fact name still finds the field.
+    u.text = "मेरा पैन नंबर क्या है?"
+    assert retrieval.fact_holders(items, u, TZ)[1][0].item["id"] == "challan"
+
+
+def test_fact_holders_skipped_when_the_asked_type_exists():
+    items = [_item("card", "pan_card", [("pan", "X")]), _item("challan", "tax_challan", [("pan", "X")])]
+    u = Understanding(text="my PAN number", parsed=True, doc_types=["pan_card"], ask="fact", fact_wanted="pan_number")
+    assert retrieval.fact_holders(items, u, TZ) is None
+    assert retrieval.fact_holders([_item("n", "note")], u, TZ) is None
+
