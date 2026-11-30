@@ -189,16 +189,14 @@ def _in_window(d: date, u: Understanding) -> bool:
 
 
 def date_component(item: dict, u: Understanding, tz) -> float | None:
-    """1.0 inside the window, 0.0 outside, None when the item has no date the query could mean."""
-    ds = []
-    if u.date_refers in ("event", "either"):
-        ds.append(_local_date(item.get("event_date"), tz))
-    if u.date_refers in ("saved", "either"):
-        ds.append(_local_date(item.get("created_at"), tz))
-    ds = [d for d in ds if d is not None]
-    if not ds:
+    """1.0 inside the window, 0.0 outside, None when the item has no date the query could mean.
+    "either": the item's own date (show, bill, journey) when it has one; the saved date only for undated items.
+    Otherwise everything saved recently would match "last week's movie tickets"."""
+    event, saved = _local_date(item.get("event_date"), tz), _local_date(item.get("created_at"), tz)
+    d = {"event": event, "saved": saved}.get(u.date_refers, event or saved)
+    if d is None:
         return None
-    return 1.0 if any(_in_window(d, u) for d in ds) else 0.0
+    return 1.0 if _in_window(d, u) else 0.0
 
 
 _MONTHS = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"

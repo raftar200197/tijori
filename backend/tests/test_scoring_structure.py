@@ -143,3 +143,13 @@ def test_meaning_cannot_vouch_when_another_item_has_the_name():
                     u, {"ene": 0.8, "ram": 0.75}, TZ)
     assert pick_band(s) == ("high", [s[0]]) and s[0].item["id"] == "ene"
 
+
+def test_either_date_uses_the_items_own_date_before_the_saved_date():
+    u = Understanding(text="last week's movie tickets", parsed=True, doc_types=["movie_ticket"], ask="show",
+                      date_from=date(2026, 11, 23), date_to=date(2026, 11, 29), date_precision="approximate",
+                      date_refers="either")
+    new = inv("new", "movie_ticket", event=date(2026, 11, 24), saved=date(2026, 11, 30))
+    old = inv("old", "movie_ticket", event=date(2026, 11, 15), saved=date(2026, 11, 30))
+    undated = inv("nodate", "movie_ticket", saved=date(2026, 11, 25))
+    by = {s.item["id"]: s.score for s in score_items([new, old, undated], u, {}, TZ)}
+    assert by["new"] >= 80 and by["old"] <= 45 and by["nodate"] >= 80
